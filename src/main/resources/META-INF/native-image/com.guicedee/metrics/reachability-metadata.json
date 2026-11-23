@@ -1,0 +1,28 @@
+{
+  "reflection": [
+    {
+      "condition": {
+        "typeReached": "com.guicedee.metrics.implementations.MetricsModule"
+      },
+      "type": "com.guicedee.metrics.implementations.mp.MPMetricRegistryProvider",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "condition": {
+        "typeReached": "com.guicedee.metrics.implementations.MetricsModule"
+      },
+      "type": "com.guicedee.metrics.implementations.PrometheusMetricsHandler",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    }
+  ]
+}

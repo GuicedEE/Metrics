@@ -25,8 +25,11 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup> {
      */
     @Override
     public List<Future<Boolean>> onStartup() {
-        var annotations = Discovery.annotations(MetricsOptions.class);
-        MetricsOptions annotation = annotations.isEmpty() ? null : annotations.getFirst();
+        var process = Discovery.processConfigurationModule();
+        MetricsOptions annotation = process.isPresent()
+                ? Discovery.processAnnotation(MetricsOptions.class, process.orElseThrow())
+                    .orElseThrow(() -> new IllegalStateException("No metrics configuration declared in the process module"))
+                : Discovery.annotations(MetricsOptions.class).stream().findFirst().orElse(null);
         options = new MetricsOptions() {
             @Override
             public Class<? extends java.lang.annotation.Annotation> annotationType() {

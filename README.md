@@ -26,7 +26,7 @@ Built on [Vert.x Dropwizard Metrics](https://vertx.io/docs/vertx-dropwizard-metr
 <summary>Gradle (Kotlin DSL)</summary>
 
 ```kotlin
-implementation("guiced.net:metrics:2.6.0")
+implementation("guiced.net:metrics:2.7.0-SNAPSHOT")
 ```
 </details>
 

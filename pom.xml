@@ -10,8 +10,8 @@
     <artifactId>metrics</artifactId>
     <packaging>jar</packaging>
     <version>2.7.0-SNAPSHOT</version>
-    <name>GuicedEE Metrics</name>
-    <description>MicroProfile Metrics for GuicedEE</description>
+    <name>Guiced Metrics</name>
+    <description>MicroProfile Metrics for Guiced</description>
     <url>https://guicedee.com</url>
     <licenses>
         <license>

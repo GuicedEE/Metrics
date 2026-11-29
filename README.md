@@ -1,4 +1,4 @@
-# GuicedEE Metrics
+# Guiced Metrics
 
 [![Build](https://github.com/GuicedEE/Metrics/actions/workflows/build.yml/badge.svg)](https://github.com/GuicedEE/Metrics/actions/workflows/build.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/guiced.net/metrics)](https://central.sonatype.com/artifact/guiced.net/metrics)
@@ -8,7 +8,7 @@
 ![Guice 7](https://img.shields.io/badge/Guice-7%2B-green)
 ![Vert.X 5](https://img.shields.io/badge/Vert.x-5%2B-green)
 
-Production-ready **application metrics** for [GuicedEE](https://github.com/GuicedEE) using **Vert.x 5 Dropwizard Metrics** and the **MicroProfile Metrics 5.1 API**.
+Production-ready **application metrics** for [Guiced](https://github.com/GuicedEE) using **Vert.x 5 Dropwizard Metrics** and the **MicroProfile Metrics 5.1 API**.
 Annotate your methods with standard `@Counted`, `@Timed`, and custom `@MetricMethod` — interceptors are bound through Guice AOP, metrics are collected into a shared `MetricRegistry`, and a Prometheus-compatible scrape endpoint is exposed on the Vert.x Web `RouterConfig` automatically.
 
 Built on [Vert.x Dropwizard Metrics](https://vertx.io/docs/vertx-dropwizard-metrics/java/) · [MicroProfile Metrics](https://github.com/eclipse/microprofile-metrics) · [Dropwizard Metrics](https://metrics.dropwizard.io/) · [Google Guice](https://github.com/google/guice) · JPMS module `com.guicedee.metrics` · Java 25+
@@ -91,7 +91,7 @@ public class OrderService {
 }
 ```
 
-**Step 3** — Bootstrap GuicedEE (metrics start automatically):
+**Step 3** — Bootstrap Guiced (metrics start automatically):
 
 ```java
 IGuiceContext.registerModuleForScanning.add("my.app");
@@ -183,7 +183,7 @@ The timer records count, min, max, mean, and percentile distributions (p50, p75,
 
 ### `@MetricMethod`
 
-A custom GuicedEE annotation that increments a named counter. If the method returns a numeric type (`long`, `int`, `double`, `float`), the counter value is returned instead of the method's result:
+A custom Guiced annotation that increments a named counter. If the method returns a numeric type (`long`, `int`, `double`, `float`), the counter value is returned instead of the method's result:
 
 ```java
 @MetricMethod(name = "items-processed", tags = {"source=api"})
@@ -418,8 +418,8 @@ A `prometheus.yml` is included that scrapes `host.docker.internal:9090/metrics` 
 ```mermaid
 flowchart LR
     com_guicedee_metrics["com.guicedee.metrics"]
-    com_guicedee_metrics --> com_guicedee_guicedinjection["com.guicedee.guicedinjection<br/>GuicedEE runtime — scanning, Guice, lifecycle"]
-    com_guicedee_metrics --> com_guicedee_client["com.guicedee.client<br/>GuicedEE SPI contracts"]
+    com_guicedee_metrics --> com_guicedee_guicedinjection["com.guicedee.guicedinjection<br/>Guiced runtime — scanning, Guice, lifecycle"]
+    com_guicedee_metrics --> com_guicedee_client["com.guicedee.client<br/>Guiced SPI contracts"]
     com_guicedee_metrics --> com_guicedee_vertx["com.guicedee.vertx<br/>Vert.x lifecycle — VertxConfigurator SPI"]
     com_guicedee_metrics --> com_guicedee_vertx_web["com.guicedee.vertx.web<br/>Vert.x Web — Router, optional for Prometheus endpoint"]
     com_guicedee_metrics --> io_vertx_metrics_dropwizard["io.vertx.metrics.dropwizard<br/>Vert.x Dropwizard Metrics integration"]

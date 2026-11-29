@@ -41,7 +41,7 @@ public class PrometheusMetricsHandler implements Handler<RoutingContext> {
             String name = sanitizeName(entry.getKey());
             Histogram histogram = entry.getValue();
             Snapshot snapshot = histogram.getSnapshot();
-            
+
             appendMetric(sb, name + "_count", "summary", null, histogram.getCount());
             appendMetric(sb, name, "summary", "quantile=\"0.5\"", snapshot.getMedian());
             appendMetric(sb, name, "summary", "quantile=\"0.75\"", snapshot.get75thPercentile());
@@ -67,7 +67,7 @@ public class PrometheusMetricsHandler implements Handler<RoutingContext> {
             String name = sanitizeName(entry.getKey());
             Timer timer = entry.getValue();
             Snapshot snapshot = timer.getSnapshot();
-            
+
             appendMetric(sb, name + "_count", "summary", null, timer.getCount());
             appendMetric(sb, name, "summary", "quantile=\"0.5\"", snapshot.getMedian());
             appendMetric(sb, name, "summary", "quantile=\"0.75\"", snapshot.get75thPercentile());
@@ -75,7 +75,7 @@ public class PrometheusMetricsHandler implements Handler<RoutingContext> {
             appendMetric(sb, name, "summary", "quantile=\"0.98\"", snapshot.get98thPercentile());
             appendMetric(sb, name, "summary", "quantile=\"0.99\"", snapshot.get99thPercentile());
             appendMetric(sb, name, "summary", "quantile=\"0.999\"", snapshot.get999thPercentile());
-            
+
             appendMetric(sb, name + "_m1_rate", "gauge", null, timer.getOneMinuteRate());
             appendMetric(sb, name + "_m5_rate", "gauge", null, timer.getFiveMinuteRate());
             appendMetric(sb, name + "_m15_rate", "gauge", null, timer.getFifteenMinuteRate());

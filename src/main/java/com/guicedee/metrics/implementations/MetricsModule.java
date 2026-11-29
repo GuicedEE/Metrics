@@ -35,17 +35,31 @@ public class MetricsModule extends AbstractModule implements IGuiceModule<Metric
             setupGraphite(registry);
         }
 
-        bind(org.eclipse.microprofile.metrics.MetricRegistry.class).toProvider(MPMetricRegistryProvider.class).in(com.google.inject.Singleton.class);
+        bind(org.eclipse.microprofile.metrics.MetricRegistry.class)
+                .toProvider(MPMetricRegistryProvider.class)
+                .in(com.google.inject.Singleton.class);
 
         CountedInterceptor countedInterceptor = new CountedInterceptor();
         requestInjection(countedInterceptor);
-        bindInterceptor(Matchers.any(), Matchers.annotatedWith(org.eclipse.microprofile.metrics.annotation.Counted.class), countedInterceptor);
-        bindInterceptor(Matchers.annotatedWith(org.eclipse.microprofile.metrics.annotation.Counted.class), Matchers.any(), countedInterceptor);
+        bindInterceptor(
+                Matchers.any(),
+                Matchers.annotatedWith(org.eclipse.microprofile.metrics.annotation.Counted.class),
+                countedInterceptor);
+        bindInterceptor(
+                Matchers.annotatedWith(org.eclipse.microprofile.metrics.annotation.Counted.class),
+                Matchers.any(),
+                countedInterceptor);
 
         TimedInterceptor timedInterceptor = new TimedInterceptor();
         requestInjection(timedInterceptor);
-        bindInterceptor(Matchers.any(), Matchers.annotatedWith(org.eclipse.microprofile.metrics.annotation.Timed.class), timedInterceptor);
-        bindInterceptor(Matchers.annotatedWith(org.eclipse.microprofile.metrics.annotation.Timed.class), Matchers.any(), timedInterceptor);
+        bindInterceptor(
+                Matchers.any(),
+                Matchers.annotatedWith(org.eclipse.microprofile.metrics.annotation.Timed.class),
+                timedInterceptor);
+        bindInterceptor(
+                Matchers.annotatedWith(org.eclipse.microprofile.metrics.annotation.Timed.class),
+                Matchers.any(),
+                timedInterceptor);
 
         MetricMethodInterceptor metricMethodInterceptor = new MetricMethodInterceptor();
         requestInjection(metricMethodInterceptor);
@@ -54,21 +68,27 @@ public class MetricsModule extends AbstractModule implements IGuiceModule<Metric
 
         ServiceLoader<Metrics> metricsLoaders = ServiceLoader.load(Metrics.class);
         for (Metrics loader : metricsLoaders) {
-            Map<Class<? extends java.lang.annotation.Annotation>, Class<? extends MethodInterceptor>> annotations = loader.annotations();
+            Map<Class<? extends java.lang.annotation.Annotation>, Class<? extends MethodInterceptor>> annotations =
+                    loader.annotations();
             if (annotations != null) {
-                for (Map.Entry<Class<? extends java.lang.annotation.Annotation>, Class<? extends MethodInterceptor>> entry : annotations.entrySet()) {
+                for (Map.Entry<Class<? extends java.lang.annotation.Annotation>, Class<? extends MethodInterceptor>>
+                        entry : annotations.entrySet()) {
                     try {
-                        MethodInterceptor interceptor = entry.getValue().getDeclaredConstructor().newInstance();
+                        MethodInterceptor interceptor =
+                                entry.getValue().getDeclaredConstructor().newInstance();
                         requestInjection(interceptor);
                         bindInterceptor(Matchers.any(), Matchers.annotatedWith(entry.getKey()), interceptor);
                     } catch (NoSuchMethodException e) {
                         // Attempt to get from Guice context if it has no default constructor
-                        bindInterceptor(Matchers.any(), Matchers.annotatedWith(entry.getKey()), new MethodInterceptor() {
-                            @Override
-                            public Object invoke(org.aopalliance.intercept.MethodInvocation invocation) throws Throwable {
-                                return com.guicedee.client.IGuiceContext.get(entry.getValue()).invoke(invocation);
-                            }
-                        });
+                        bindInterceptor(
+                                Matchers.any(), Matchers.annotatedWith(entry.getKey()), new MethodInterceptor() {
+                                    @Override
+                                    public Object invoke(org.aopalliance.intercept.MethodInvocation invocation)
+                                            throws Throwable {
+                                        return com.guicedee.client.IGuiceContext.get(entry.getValue())
+                                                .invoke(invocation);
+                                    }
+                                });
                     } catch (Exception e) {
                         // Log error
                     }
@@ -86,7 +106,8 @@ public class MetricsModule extends AbstractModule implements IGuiceModule<Metric
         MetricsOptions options = MetricsPreStartup.getOptions();
         if (options != null && options.graphite().enabled()) {
             MetricsOptions.GraphiteOptions graphiteOptions = options.graphite();
-            final Graphite graphite = new Graphite(new InetSocketAddress(graphiteOptions.host(), graphiteOptions.port()));
+            final Graphite graphite =
+                    new Graphite(new InetSocketAddress(graphiteOptions.host(), graphiteOptions.port()));
             final GraphiteReporter reporter = GraphiteReporter.forRegistry(registry)
                     .prefixedWith(graphiteOptions.prefix())
                     .build(graphite);

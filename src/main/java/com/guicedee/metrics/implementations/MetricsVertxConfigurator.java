@@ -10,13 +10,17 @@ import io.vertx.core.VertxOptions;
 
 public class MetricsVertxConfigurator implements VertxConfigurator {
     @Override
-    public VertxBuilder builder(VertxBuilder builder) { return builder; }
+    public VertxBuilder builder(VertxBuilder builder) {
+        return builder;
+    }
 
-    @Override public VertxOptions options(VertxOptions runtime) {
+    @Override
+    public VertxOptions options(VertxOptions runtime) {
         MetricsOptions options = MetricsPreStartup.getOptions();
         DropwizardMetricsOptions dwOptions = new DropwizardMetricsOptions();
         if (options != null) {
-            dwOptions.setEnabled(options.enabled())
+            dwOptions
+                    .setEnabled(options.enabled())
                     .setRegistryName(options.registryName())
                     .setJmxEnabled(options.jmxEnabled())
                     .setJmxDomain(options.jmxDomain())
@@ -35,9 +39,7 @@ public class MetricsVertxConfigurator implements VertxConfigurator {
                 dwOptions.addMonitoredHttpClientEndpoint(toMatch(match));
             }
         } else {
-            dwOptions.setEnabled(true)
-                    .setRegistryName("vertx")
-                    .setJmxEnabled(true);
+            dwOptions.setEnabled(true).setRegistryName("vertx").setJmxEnabled(true);
         }
         return runtime.setMetricsOptions(dwOptions);
     }
@@ -45,7 +47,10 @@ public class MetricsVertxConfigurator implements VertxConfigurator {
     private io.vertx.ext.dropwizard.Match toMatch(Match match) {
         io.vertx.ext.dropwizard.Match m = new io.vertx.ext.dropwizard.Match();
         m.setValue(com.guicedee.client.Environment.resolveAnnotationValue(match.value()));
-        m.setType(match.type() == Match.MatchType.REGEX ? io.vertx.ext.dropwizard.MatchType.REGEX : io.vertx.ext.dropwizard.MatchType.EQUALS);
+        m.setType(
+                match.type() == Match.MatchType.REGEX
+                        ? io.vertx.ext.dropwizard.MatchType.REGEX
+                        : io.vertx.ext.dropwizard.MatchType.EQUALS);
         if (match.alias() != null && !match.alias().isEmpty()) {
             m.setAlias(com.guicedee.client.Environment.resolveAnnotationValue(match.alias()));
         }

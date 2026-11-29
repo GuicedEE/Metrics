@@ -20,7 +20,11 @@ public class MPMetricRegistryProvider implements Provider<MetricRegistry> {
     @Override
     public MetricRegistry get() {
         MetricsOptions options = MetricsPreStartup.getOptions();
-        String registryName = (options != null && options.registryName() != null && !options.registryName().isEmpty()) ? options.registryName() : "vertx";
+        String registryName = (options != null
+                        && options.registryName() != null
+                        && !options.registryName().isEmpty())
+                ? options.registryName()
+                : "vertx";
         return new MPMetricRegistry(SharedMetricRegistries.getOrCreate(registryName), MetricRegistry.APPLICATION_SCOPE);
     }
 }

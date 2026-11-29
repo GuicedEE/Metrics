@@ -28,8 +28,11 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup> {
         var process = Discovery.processConfigurationModule();
         MetricsOptions annotation = process.isPresent()
                 ? Discovery.processAnnotation(MetricsOptions.class, process.orElseThrow())
-                    .orElseThrow(() -> new IllegalStateException("No metrics configuration declared in the process module"))
-                : Discovery.annotations(MetricsOptions.class).stream().findFirst().orElse(null);
+                        .orElseThrow(() ->
+                                new IllegalStateException("No metrics configuration declared in the process module"))
+                : Discovery.annotations(MetricsOptions.class).stream()
+                        .findFirst()
+                        .orElse(null);
         options = new MetricsOptions() {
             @Override
             public Class<? extends java.lang.annotation.Annotation> annotationType() {
@@ -38,27 +41,32 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup> {
 
             @Override
             public boolean enabled() {
-                return Boolean.parseBoolean(com.guicedee.client.Environment.getSystemPropertyOrEnvironment("METRICS_ENABLED", String.valueOf((annotation == null ? true : annotation.enabled()))));
+                return Boolean.parseBoolean(com.guicedee.client.Environment.getSystemPropertyOrEnvironment(
+                        "METRICS_ENABLED", String.valueOf((annotation == null ? true : annotation.enabled()))));
             }
 
             @Override
             public String registryName() {
-                return com.guicedee.client.Environment.getSystemPropertyOrEnvironment("METRICS_REGISTRY_NAME", (annotation == null ? "vertx" : annotation.registryName()));
+                return com.guicedee.client.Environment.getSystemPropertyOrEnvironment(
+                        "METRICS_REGISTRY_NAME", (annotation == null ? "vertx" : annotation.registryName()));
             }
 
             @Override
             public boolean jmxEnabled() {
-                return Boolean.parseBoolean(com.guicedee.client.Environment.getSystemPropertyOrEnvironment("METRICS_JMX_ENABLED", String.valueOf((annotation == null ? true : annotation.jmxEnabled()))));
+                return Boolean.parseBoolean(com.guicedee.client.Environment.getSystemPropertyOrEnvironment(
+                        "METRICS_JMX_ENABLED", String.valueOf((annotation == null ? true : annotation.jmxEnabled()))));
             }
 
             @Override
             public String jmxDomain() {
-                return com.guicedee.client.Environment.getSystemPropertyOrEnvironment("METRICS_JMX_DOMAIN", (annotation == null ? "vertx" : annotation.jmxDomain()));
+                return com.guicedee.client.Environment.getSystemPropertyOrEnvironment(
+                        "METRICS_JMX_DOMAIN", (annotation == null ? "vertx" : annotation.jmxDomain()));
             }
 
             @Override
             public String baseName() {
-                return com.guicedee.client.Environment.getSystemPropertyOrEnvironment("METRICS_BASE_NAME", (annotation == null ? "vertx" : annotation.baseName()));
+                return com.guicedee.client.Environment.getSystemPropertyOrEnvironment(
+                        "METRICS_BASE_NAME", (annotation == null ? "vertx" : annotation.baseName()));
             }
 
             @Override
@@ -92,22 +100,27 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup> {
 
                     @Override
                     public boolean enabled() {
-                        return Boolean.parseBoolean(com.guicedee.client.Environment.getSystemPropertyOrEnvironment("METRICS_GRAPHITE_ENABLED", String.valueOf((graphite == null ? false : graphite.enabled()))));
+                        return Boolean.parseBoolean(com.guicedee.client.Environment.getSystemPropertyOrEnvironment(
+                                "METRICS_GRAPHITE_ENABLED",
+                                String.valueOf((graphite == null ? false : graphite.enabled()))));
                     }
 
                     @Override
                     public String host() {
-                        return com.guicedee.client.Environment.getSystemPropertyOrEnvironment("METRICS_GRAPHITE_HOST", (graphite == null ? "localhost" : graphite.host()));
+                        return com.guicedee.client.Environment.getSystemPropertyOrEnvironment(
+                                "METRICS_GRAPHITE_HOST", (graphite == null ? "localhost" : graphite.host()));
                     }
 
                     @Override
                     public int port() {
-                        return Integer.parseInt(com.guicedee.client.Environment.getSystemPropertyOrEnvironment("METRICS_GRAPHITE_PORT", String.valueOf((graphite == null ? 2003 : graphite.port()))));
+                        return Integer.parseInt(com.guicedee.client.Environment.getSystemPropertyOrEnvironment(
+                                "METRICS_GRAPHITE_PORT", String.valueOf((graphite == null ? 2003 : graphite.port()))));
                     }
 
                     @Override
                     public String prefix() {
-                        return com.guicedee.client.Environment.getSystemPropertyOrEnvironment("METRICS_GRAPHITE_PREFIX", (graphite == null ? "" : graphite.prefix()));
+                        return com.guicedee.client.Environment.getSystemPropertyOrEnvironment(
+                                "METRICS_GRAPHITE_PREFIX", (graphite == null ? "" : graphite.prefix()));
                     }
                 };
             }
@@ -123,17 +136,23 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup> {
 
                     @Override
                     public boolean enabled() {
-                        return Boolean.parseBoolean(com.guicedee.client.Environment.getSystemPropertyOrEnvironment("METRICS_PROMETHEUS_ENABLED", String.valueOf((prometheus == null ? false : prometheus.enabled()))));
+                        return Boolean.parseBoolean(com.guicedee.client.Environment.getSystemPropertyOrEnvironment(
+                                "METRICS_PROMETHEUS_ENABLED",
+                                String.valueOf((prometheus == null ? false : prometheus.enabled()))));
                     }
 
                     @Override
                     public String endpoint() {
-                        return com.guicedee.client.Environment.getSystemPropertyOrEnvironment("METRICS_PROMETHEUS_ENDPOINT", (prometheus == null ? "/metrics" : prometheus.endpoint()));
+                        return com.guicedee.client.Environment.getSystemPropertyOrEnvironment(
+                                "METRICS_PROMETHEUS_ENDPOINT",
+                                (prometheus == null ? "/metrics" : prometheus.endpoint()));
                     }
 
                     @Override
                     public int port() {
-                        return Integer.parseInt(com.guicedee.client.Environment.getSystemPropertyOrEnvironment("METRICS_PROMETHEUS_PORT", String.valueOf((prometheus == null ? -1 : prometheus.port()))));
+                        return Integer.parseInt(com.guicedee.client.Environment.getSystemPropertyOrEnvironment(
+                                "METRICS_PROMETHEUS_PORT",
+                                String.valueOf((prometheus == null ? -1 : prometheus.port()))));
                     }
                 };
             }

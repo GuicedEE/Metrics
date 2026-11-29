@@ -31,7 +31,8 @@ public class TimedInterceptor implements MethodInterceptor {
 
         String name = annotation.name();
         if (name.isEmpty()) {
-            name = invocation.getMethod().getDeclaringClass().getName() + "." + invocation.getMethod().getName();
+            name = invocation.getMethod().getDeclaringClass().getName() + "."
+                    + invocation.getMethod().getName();
         }
 
         MetricRegistry registry = registryProvider.get();

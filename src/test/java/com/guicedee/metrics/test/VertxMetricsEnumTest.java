@@ -43,7 +43,8 @@ public class VertxMetricsEnumTest {
     @Test
     public void testHttpClientMetrics() {
         Assertions.assertEquals("responses-5xx", HttpClientMetrics.RESPONSES_5XX.toString());
-        Assertions.assertEquals("endpoint.localhost:8080.usage", HttpClientMetrics.ENDPOINT_USAGE.format("localhost:8080"));
+        Assertions.assertEquals(
+                "endpoint.localhost:8080.usage", HttpClientMetrics.ENDPOINT_USAGE.format("localhost:8080"));
     }
 
     @Test
@@ -76,11 +77,11 @@ public class VertxMetricsEnumTest {
         // Core Vert.x metrics should be present
         String baseName = metricsService.getBaseName(vertx);
         String eventLoopMetric = baseName + "." + VertxMetrics.EVENT_LOOP_SIZE.toString();
-        
+
         // We don't necessarily know if the metric is already there without some activity,
         // but the name should be valid.
         Assertions.assertNotNull(eventLoopMetric);
-        
+
         // Just print out some names for debugging if needed
         // names.forEach(System.out::println);
     }

@@ -29,10 +29,11 @@ public class CountedInterceptor implements MethodInterceptor {
         if (annotation == null) {
             annotation = invocation.getMethod().getDeclaringClass().getAnnotation(Counted.class);
         }
-        
+
         String name = annotation.name();
         if (name.isEmpty()) {
-            name = invocation.getMethod().getDeclaringClass().getName() + "." + invocation.getMethod().getName();
+            name = invocation.getMethod().getDeclaringClass().getName() + "."
+                    + invocation.getMethod().getName();
         }
 
         MetricRegistry registry = registryProvider.get();
@@ -56,7 +57,7 @@ public class CountedInterceptor implements MethodInterceptor {
         try {
             return invocation.proceed();
         } finally {
-            // In MP Metrics 5.x, @Counted is usually monotonic. 
+            // In MP Metrics 5.x, @Counted is usually monotonic.
             // The previous implementation had a "monotonic" flag in custom annotation.
             // MP @Counted doesn't have it.
         }

@@ -193,9 +193,11 @@ public class MPMetricRegistry implements MetricRegistry {
      */
     private Metric wrap(com.codahale.metrics.Metric metric) {
         if (metric instanceof com.codahale.metrics.Counter) return new MPCounter((com.codahale.metrics.Counter) metric);
-        if (metric instanceof com.codahale.metrics.Histogram) return new MPHistogram((com.codahale.metrics.Histogram) metric);
+        if (metric instanceof com.codahale.metrics.Histogram)
+            return new MPHistogram((com.codahale.metrics.Histogram) metric);
         if (metric instanceof com.codahale.metrics.Timer) return new MPTimer((com.codahale.metrics.Timer) metric);
-        if (metric instanceof com.codahale.metrics.Gauge) return new MPGauge<>((com.codahale.metrics.Gauge<? extends Number>) metric);
+        if (metric instanceof com.codahale.metrics.Gauge)
+            return new MPGauge<>((com.codahale.metrics.Gauge<? extends Number>) metric);
         return null;
     }
 

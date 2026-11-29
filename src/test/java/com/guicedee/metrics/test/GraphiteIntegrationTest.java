@@ -6,9 +6,7 @@ import com.guicedee.metrics.MetricsOptions;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-@MetricsOptions(
-        graphite = @MetricsOptions.GraphiteOptions(enabled = true, host = "localhost", port = 2003)
-)
+@MetricsOptions(graphite = @MetricsOptions.GraphiteOptions(enabled = true, host = "localhost", port = 2003))
 public class GraphiteIntegrationTest {
 
     @Test

@@ -34,7 +34,7 @@ public class MetricMethodInterceptor implements MethodInterceptor {
 
         String name = com.guicedee.client.Environment.resolveAnnotationValue(annotation.name());
         Object[] arguments = invocation.getArguments();
-        
+
         // If the method has a String parameter, use it as the name if name is empty,
         // or as a suffix if name is provided.
         String dynamicName = "";
@@ -62,7 +62,8 @@ public class MetricMethodInterceptor implements MethodInterceptor {
 
         Tag[] tags = new Tag[annotation.tags().length];
         for (int i = 0; i < annotation.tags().length; i++) {
-            String tag = com.guicedee.client.Environment.resolveAnnotationValue(annotation.tags()[i]);
+            String tag = com.guicedee.client.Environment.resolveAnnotationValue(
+                    annotation.tags()[i]);
             int eqIndex = tag.indexOf('=');
             if (eqIndex > 0) {
                 tags[i] = new Tag(tag.substring(0, eqIndex), tag.substring(eqIndex + 1));
@@ -73,10 +74,10 @@ public class MetricMethodInterceptor implements MethodInterceptor {
 
         org.eclipse.microprofile.metrics.Counter counter = registry.counter(name, tags);
         counter.inc();
-        
+
         // Proceed with the actual method call
         Object result = invocation.proceed();
-        
+
         // If the method returns a number, we might want to return the counter value instead?
         // "the result is the current counter"
         // If the method return type is compatible with long/Long, return the count.
@@ -86,7 +87,8 @@ public class MetricMethodInterceptor implements MethodInterceptor {
         if (method.getReturnType().equals(int.class) || method.getReturnType().equals(Integer.class)) {
             return (int) counter.getCount();
         }
-        if (method.getReturnType().equals(double.class) || method.getReturnType().equals(Double.class)) {
+        if (method.getReturnType().equals(double.class)
+                || method.getReturnType().equals(Double.class)) {
             return (double) counter.getCount();
         }
         if (method.getReturnType().equals(float.class) || method.getReturnType().equals(Float.class)) {

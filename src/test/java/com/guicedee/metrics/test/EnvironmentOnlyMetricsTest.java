@@ -10,16 +10,20 @@ import java.util.Properties;
 import static org.junit.jupiter.api.Assertions.*;
 
 class EnvironmentOnlyMetricsTest {
-    @TempDir Path directory;
+    @TempDir
+    Path directory;
 
-    @Test void enablesPrometheusWithoutAnnotationsAndHonorsOverrides() throws Exception {
+    @Test
+    void enablesPrometheusWithoutAnnotationsAndHonorsOverrides() throws Exception {
         Properties original = (Properties) System.getProperties().clone();
         var previousOptions = MetricsPreStartup.getOptions();
         try {
             System.getProperties().keySet().removeIf(key -> key.toString().startsWith("METRICS_"));
             System.setProperty("user.dir", directory.toString());
             System.setProperty("GUICEDEE_DISCOVERY_MODE", "spi");
-            Files.writeString(directory.resolve(".env"), "METRICS_PROMETHEUS_ENABLED=true\nMETRICS_JMX_ENABLED=false\nMETRICS_PROMETHEUS_ENDPOINT=/base\n");
+            Files.writeString(
+                    directory.resolve(".env"),
+                    "METRICS_PROMETHEUS_ENABLED=true\nMETRICS_JMX_ENABLED=false\nMETRICS_PROMETHEUS_ENDPOINT=/base\n");
             Files.writeString(directory.resolve(".env.local"), "METRICS_PROMETHEUS_ENDPOINT=/local\n");
             Environment.reloadDotEnv();
             new MetricsPreStartup().onStartup();

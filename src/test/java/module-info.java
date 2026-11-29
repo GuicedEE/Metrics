@@ -11,10 +11,17 @@ module guiced.metrics.test {
     requires com.guicedee.vertx.web;
 
     exports com.guicedee.metrics.test;
-    opens com.guicedee.metrics.test to org.junit.platform.commons,com.google.guice, com.google.common,com.guicedee.guicedinjection;
 
-    provides IGuiceModule with MetricsTestModule;
-    provides Metrics with com.guicedee.metrics.test.TestGuicedMetrics;
+    opens com.guicedee.metrics.test to
+            org.junit.platform.commons,
+            com.google.guice,
+            com.google.common,
+            com.guicedee.guicedinjection;
+
+    provides IGuiceModule with
+            MetricsTestModule;
+    provides Metrics with
+            com.guicedee.metrics.test.TestGuicedMetrics;
 
     uses com.guicedee.vertx.web.spi.VertxRouterConfigurator;
 }

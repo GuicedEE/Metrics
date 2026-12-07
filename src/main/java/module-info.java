@@ -43,6 +43,8 @@ module com.guicedee.metrics {
             com.guicedee.metrics.implementations.MetricsModule;
     provides com.guicedee.client.services.lifecycle.IGuicePreStartup with
             com.guicedee.metrics.implementations.MetricsPreStartup;
+    provides com.guicedee.client.services.lifecycle.IGuicePreDestroy with
+            com.guicedee.metrics.implementations.MetricsPreStartup;
     provides com.guicedee.vertx.spi.VertxConfigurator with
             com.guicedee.metrics.implementations.MetricsVertxConfigurator;
     provides com.guicedee.vertx.web.spi.VertxRouterConfigurator with

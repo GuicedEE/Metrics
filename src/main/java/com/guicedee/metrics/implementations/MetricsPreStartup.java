@@ -2,6 +2,10 @@ package com.guicedee.metrics.implementations;
 
 import com.guicedee.client.utils.Discovery;
 import com.guicedee.client.services.lifecycle.IGuicePreStartup;
+import com.guicedee.client.services.lifecycle.IGuicePreDestroy;
+import com.codahale.metrics.MetricRegistry;
+import com.codahale.metrics.SharedMetricRegistries;
+import com.codahale.metrics.graphite.GraphiteReporter;
 import com.guicedee.metrics.Match;
 import com.guicedee.metrics.MetricsOptions;
 import io.vertx.core.Future;
@@ -13,10 +17,52 @@ import java.util.List;
  * Pre-startup hook that discovers {@link MetricsOptions} from the classpath
  * and makes the resolved options available to other metrics components.
  */
-public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup> {
+public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, IGuicePreDestroy<MetricsPreStartup> {
 
     @Getter
     private static MetricsOptions options;
+    private static MetricRegistry ownedRegistry;
+    private static String ownedRegistryName;
+    private static GraphiteReporter reporter;
+
+    public static synchronized MetricRegistry registry() {
+        String name = options == null ? "vertx" : options.registryName();
+        if (name == null || name.isEmpty()) name = "vertx";
+        if (name.equals(ownedRegistryName)) return ownedRegistry;
+        var created = new MetricRegistry();
+        var existing = SharedMetricRegistries.add(name, created);
+        if (existing != null) return existing;
+        ownedRegistry = created;
+        ownedRegistryName = name;
+        return created;
+    }
+
+    static void reportWith(GraphiteReporter started) {
+        reporter = started;
+    }
+
+    @Override
+    public void onDestroy() {
+        synchronized (MetricsPreStartup.class) {
+            try {
+                if (reporter != null) reporter.close();
+            } finally {
+                if (ownedRegistryName != null && SharedMetricRegistries.names().contains(ownedRegistryName)
+                        && SharedMetricRegistries.getOrCreate(ownedRegistryName) == ownedRegistry) {
+                    SharedMetricRegistries.remove(ownedRegistryName);
+                }
+                reporter = null;
+                ownedRegistryName = null;
+                ownedRegistry = null;
+                options = null;
+            }
+        }
+    }
+
+    @Override
+    public Integer shutdownSortOrder() {
+        return Integer.MAX_VALUE - 250;
+    }
 
     /**
      * Scans for {@link MetricsOptions} annotations and initializes the configuration.

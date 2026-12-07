@@ -1,7 +1,6 @@
 package com.guicedee.metrics.implementations;
 
 import com.codahale.metrics.MetricRegistry;
-import com.codahale.metrics.SharedMetricRegistries;
 import com.codahale.metrics.graphite.Graphite;
 import com.codahale.metrics.graphite.GraphiteReporter;
 import com.guicedee.metrics.MetricsOptions;
@@ -111,6 +110,7 @@ public class MetricsModule extends AbstractModule implements IGuiceModule<Metric
             final GraphiteReporter reporter = GraphiteReporter.forRegistry(registry)
                     .prefixedWith(graphiteOptions.prefix())
                     .build(graphite);
+            MetricsPreStartup.reportWith(reporter);
             reporter.start(1, TimeUnit.MINUTES);
         }
     }
@@ -122,9 +122,7 @@ public class MetricsModule extends AbstractModule implements IGuiceModule<Metric
      */
     private MetricRegistry getMetricRegistry() {
         try {
-            MetricsOptions options = MetricsPreStartup.getOptions();
-            String registryName = options != null ? options.registryName() : "vertx";
-            return SharedMetricRegistries.getOrCreate(registryName);
+            return MetricsPreStartup.registry();
         } catch (Throwable ignored) {
             // Log if needed
         }

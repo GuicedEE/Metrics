@@ -66,6 +66,11 @@ public class MPMetricRegistry implements MetricRegistry {
         return sb.toString();
     }
 
+    private void register(String qualifiedName, com.codahale.metrics.Gauge<?> gauge) {
+        delegate.register(qualifiedName, gauge);
+        com.guicedee.metrics.implementations.MetricsPreStartup.trackGauge(delegate, qualifiedName, gauge);
+    }
+
     @Override
     public Counter counter(String name) {
         return new MPCounter(delegate.counter(name));
@@ -94,14 +99,14 @@ public class MPMetricRegistry implements MetricRegistry {
     @Override
     public <T, R extends Number> Gauge<R> gauge(String name, T object, Function<T, R> func, Tag... tags) {
         com.codahale.metrics.Gauge<R> dwGauge = () -> func.apply(object);
-        delegate.register(getQualifiedName(name, tags), dwGauge);
+        register(getQualifiedName(name, tags), dwGauge);
         return new MPGauge<>(dwGauge);
     }
 
     @Override
     public <T, R extends Number> Gauge<R> gauge(MetricID metricID, T object, Function<T, R> func) {
         com.codahale.metrics.Gauge<R> dwGauge = () -> func.apply(object);
-        delegate.register(getQualifiedName(metricID), dwGauge);
+        register(getQualifiedName(metricID), dwGauge);
         return new MPGauge<>(dwGauge);
     }
 
@@ -113,14 +118,14 @@ public class MPMetricRegistry implements MetricRegistry {
     @Override
     public <T extends Number> Gauge<T> gauge(String name, Supplier<T> supplier, Tag... tags) {
         com.codahale.metrics.Gauge<T> dwGauge = supplier::get;
-        delegate.register(getQualifiedName(name, tags), dwGauge);
+        register(getQualifiedName(name, tags), dwGauge);
         return new MPGauge<>(dwGauge);
     }
 
     @Override
     public <T extends Number> Gauge<T> gauge(MetricID metricID, Supplier<T> supplier) {
         com.codahale.metrics.Gauge<T> dwGauge = supplier::get;
-        delegate.register(getQualifiedName(metricID), dwGauge);
+        register(getQualifiedName(metricID), dwGauge);
         return new MPGauge<>(dwGauge);
     }
 

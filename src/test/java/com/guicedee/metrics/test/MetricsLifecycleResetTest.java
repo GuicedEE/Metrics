@@ -1,0 +1,218 @@
+package com.guicedee.metrics.test;
+
+import com.codahale.metrics.MetricRegistry;
+import com.codahale.metrics.SharedMetricRegistries;
+import com.google.inject.Injector;
+import com.guicedee.client.IGuiceContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayOutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Owner-level evidence for the metrics lifecycle reset (GuicedEE/GuicedTelemetry#5).
+ *
+ * <p>Complements {@link MetricsRestartTest} with the gauge registry on owned and caller registries, an enabled to
+ * enabled replacement, and the Graphite reporter against a loopback socket. No external endpoint is contacted.</p>
+ */
+class MetricsLifecycleResetTest {
+    private final Map<String, String> original = new HashMap<>();
+    private final List<String> registries = new java.util.ArrayList<>();
+
+    @BeforeEach
+    void isolate() {
+        set("GUICEDEE_DISCOVERY_MODE", "spi");
+        set("HTTP_ENABLED", "false");
+        set("HTTPS_ENABLED", "false");
+        set("METRICS_ENABLED", "true");
+        set("METRICS_JMX_ENABLED", "false");
+        set("METRICS_GRAPHITE_ENABLED", "false");
+        set("METRICS_PROMETHEUS_ENABLED", "false");
+    }
+
+    @AfterEach
+    void restore() {
+        try {
+            IGuiceContext.instance().destroy();
+        } finally {
+            registries.forEach(SharedMetricRegistries::remove);
+            original.forEach((key, value) -> {
+                if (value == null) System.clearProperty(key);
+                else System.setProperty(key, value);
+            });
+        }
+    }
+
+    private void set(String key, String value) {
+        if (!original.containsKey(key)) original.put(key, System.getProperty(key));
+        System.setProperty(key, value);
+    }
+
+    private String registryName(String name) {
+        registries.add(name);
+        set("METRICS_REGISTRY_NAME", name);
+        return name;
+    }
+
+    private static Injector start() throws Exception {
+        var context = IGuiceContext.instance();
+        IGuiceContext.registerModule(MetricsLifecycleResetTest.class);
+        var injector = context.inject();
+        context.getLoadingFinished().toCompletionStage().toCompletableFuture().get(10, TimeUnit.SECONDS);
+        return injector;
+    }
+
+    private static long reporterThreads() {
+        return Thread.getAllStackTraces().keySet().stream()
+                .filter(Thread::isAlive)
+                .filter(thread -> thread.getName().contains("graphite-reporter"))
+                .count();
+    }
+
+    @Test
+    void enabledGenerationsGetFreshRegistryAndGaugesWithoutCollision() throws Exception {
+        String name = registryName("metrics-lifecycle-owned");
+        var injectorA = start();
+        var first = injectorA.getInstance(MetricRegistry.class);
+        var mpFirst = injectorA.getInstance(org.eclipse.microprofile.metrics.MetricRegistry.class);
+        first.counter("ops").inc(3);
+        var gaugeA = mpFirst.gauge("live", () -> 11);
+        assertEquals(11, gaugeA.getValue());
+        assertSame(first, SharedMetricRegistries.getOrCreate(name));
+        IGuiceContext.instance().destroy();
+        assertFalse(SharedMetricRegistries.names().contains(name));
+
+        // Same settings again: the identical gauge name registers cleanly on a fresh registry.
+        var injectorB = start();
+        var second = injectorB.getInstance(MetricRegistry.class);
+        assertNotSame(first, second);
+        assertEquals(0, second.counter("ops").getCount());
+        assertFalse(second.getGauges().containsKey("live"));
+        var gaugeB = injectorB.getInstance(org.eclipse.microprofile.metrics.MetricRegistry.class)
+                .gauge("live", () -> 22);
+        assertEquals(22, gaugeB.getValue());
+        assertTrue(second.getGauges().containsKey("live"));
+    }
+
+    @Test
+    void gaugeRegisteredOnCallerRegistryIsRemovedAtDestroyAndCallerMetricsSurvive() throws Exception {
+        var caller = new MetricRegistry();
+        String name = registryName("metrics-lifecycle-caller");
+        SharedMetricRegistries.add(name, caller);
+        caller.counter("caller-counter").inc(5);
+
+        var mpFirst = start().getInstance(org.eclipse.microprofile.metrics.MetricRegistry.class);
+        mpFirst.gauge("generation.gauge", () -> 1);
+        assertTrue(caller.getGauges().containsKey("generation.gauge"));
+        IGuiceContext.instance().destroy();
+
+        assertSame(caller, SharedMetricRegistries.getOrCreate(name), "caller registry is not removed");
+        assertEquals(5, caller.counter("caller-counter").getCount(), "caller metrics are untouched");
+        assertFalse(caller.getGauges().containsKey("generation.gauge"), "generation gauge unregistered");
+
+        var mpSecond = start().getInstance(org.eclipse.microprofile.metrics.MetricRegistry.class);
+        assertEquals(2, mpSecond.gauge("generation.gauge", () -> 2).getValue(),
+                "B can register the same gauge without 'already exists'");
+        assertEquals(2, caller.getGauges().get("generation.gauge").getValue());
+    }
+
+    @Test
+    void graphiteReporterIsReplacedAndStoppedPerGenerationAgainstLoopbackSockets() throws Exception {
+        assertEquals(0, reporterThreads(), "no stale reporter before the test");
+        try (var stubA = new GraphiteStub(); var stubB = new GraphiteStub()) {
+            registryName("metrics-lifecycle-graphite");
+            set("METRICS_GRAPHITE_ENABLED", "true");
+            set("METRICS_GRAPHITE_HOST", "127.0.0.1");
+            set("METRICS_GRAPHITE_PORT", String.valueOf(stubA.port()));
+            set("METRICS_GRAPHITE_PREFIX", "gen-a");
+            var first = start().getInstance(MetricRegistry.class);
+            first.counter("ops").inc(4);
+            assertEquals(1, reporterThreads(), "one reporter for generation A");
+            IGuiceContext.instance().destroy();
+            assertEquals(0, reporterThreads(), "reporter closed at destroy");
+            String lines = stubA.awaitText("gen-a.ops", 5);
+            assertNotNull(lines, "closing the reporter flushes a final report to A's loopback endpoint");
+
+            set("METRICS_GRAPHITE_PORT", String.valueOf(stubB.port()));
+            set("METRICS_GRAPHITE_PREFIX", "gen-b");
+            var second = start().getInstance(MetricRegistry.class);
+            assertNotSame(first, second);
+            second.counter("ops").inc(9);
+            assertEquals(1, reporterThreads(), "exactly one reporter for generation B");
+            IGuiceContext.instance().destroy();
+            assertEquals(0, reporterThreads());
+            String bLines = stubB.awaitText("gen-b.ops", 5);
+            assertNotNull(bLines);
+            assertTrue(bLines.contains("gen-b.ops.count 9"), bLines);
+            assertFalse(bLines.contains("gen-a"), "B never reports under A's prefix");
+            assertFalse(stubA.text().contains("gen-b"), "A's endpoint is not used by B");
+        }
+    }
+
+    /** Minimal plaintext Graphite receiver bound to loopback. */
+    private static final class GraphiteStub implements AutoCloseable {
+        private final ServerSocket server;
+        private final List<String> received = new CopyOnWriteArrayList<>();
+        private final AtomicInteger connections = new AtomicInteger();
+
+        GraphiteStub() throws Exception {
+            server = new ServerSocket(0, 5, InetAddress.getLoopbackAddress());
+            Thread.ofVirtual().start(() -> {
+                try {
+                    while (!server.isClosed()) {
+                        Socket socket = server.accept();
+                        connections.incrementAndGet();
+                        Thread.ofVirtual().start(() -> read(socket));
+                    }
+                } catch (Exception closed) {
+                    // stub shut down
+                }
+            });
+        }
+
+        private void read(Socket socket) {
+            try (socket) {
+                var buffer = new ByteArrayOutputStream();
+                socket.getInputStream().transferTo(buffer);
+                received.add(buffer.toString(StandardCharsets.UTF_8));
+            } catch (Exception ignored) {
+                // connection closed by the reporter
+            }
+        }
+
+        int port() {
+            return server.getLocalPort();
+        }
+
+        String text() {
+            return String.join("", received);
+        }
+
+        String awaitText(String needle, int seconds) throws InterruptedException {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
+            while (System.nanoTime() < deadline) {
+                if (text().contains(needle)) return text();
+                Thread.sleep(25);
+            }
+            return null;
+        }
+
+        @Override
+        public void close() throws Exception {
+            server.close();
+        }
+    }
+}

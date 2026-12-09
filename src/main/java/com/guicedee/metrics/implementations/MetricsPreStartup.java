@@ -11,6 +11,9 @@ import com.guicedee.metrics.MetricsOptions;
 import io.vertx.core.Future;
 import lombok.Getter;
 
+import com.codahale.metrics.Metric;
+
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -24,6 +27,9 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, I
     private static MetricRegistry ownedRegistry;
     private static String ownedRegistryName;
     private static GraphiteReporter reporter;
+    private static final List<TrackedGauge> gauges = new ArrayList<>();
+
+    private record TrackedGauge(MetricRegistry registry, String name, Metric gauge) {}
 
     public static synchronized MetricRegistry registry() {
         String name = options == null ? "vertx" : options.registryName();
@@ -37,14 +43,37 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, I
         return created;
     }
 
-    static void reportWith(GraphiteReporter started) {
+    static synchronized void reportWith(GraphiteReporter started) {
+        // A second start without a destroy must not leave the first reporter thread running.
+        if (reporter != null && reporter != started) reporter.close();
         reporter = started;
+    }
+
+    /**
+     * Records a gauge registered through the MicroProfile facade so destroy can unregister it. Gauges hold
+     * generation-owned objects and cannot be re-registered by name, so a registry that outlives the generation
+     * (a caller-supplied one) would otherwise keep the old gauge and reject the next generation's registration.
+     * Internal use by {@code MPMetricRegistry}.
+     *
+     * @param registry the Dropwizard registry the gauge was registered on
+     * @param name     the registered name
+     * @param gauge    the registered gauge
+     */
+    public static synchronized void trackGauge(MetricRegistry registry, String name, Metric gauge) {
+        gauges.removeIf(tracked -> tracked.registry().getMetrics().get(tracked.name()) != tracked.gauge());
+        gauges.add(new TrackedGauge(registry, name, gauge));
     }
 
     @Override
     public void onDestroy() {
         synchronized (MetricsPreStartup.class) {
             try {
+                for (var tracked : gauges) {
+                    if (tracked.registry().getMetrics().get(tracked.name()) == tracked.gauge()) {
+                        tracked.registry().remove(tracked.name());
+                    }
+                }
+                gauges.clear();
                 if (reporter != null) reporter.close();
             } finally {
                 if (ownedRegistryName != null && SharedMetricRegistries.names().contains(ownedRegistryName)

@@ -5,6 +5,8 @@ import com.guicedee.metrics.test.MetricsTestModule;
 module guiced.metrics.test {
     requires transitive com.guicedee.metrics;
     requires org.junit.jupiter.api;
+    requires org.testcontainers;
+    requires java.net.http;
     requires static lombok;
     requires io.vertx.core;
     requires io.vertx.metrics.dropwizard;

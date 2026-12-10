@@ -18,6 +18,7 @@ public class MetricsAnnotationTest {
 
     @Test
     public void testMetricsAnnotations() throws Exception {
+        IGuiceContext.registerModule(MetricsAnnotationTest.class);
         IGuiceContext.instance().inject();
         // Force Vertx to start
         Vertx vertx = VertXPreStartup.getVertx();

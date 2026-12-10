@@ -11,6 +11,7 @@ public class GraphiteIntegrationTest {
 
     @Test
     public void testGraphiteConfiguration() {
+        IGuiceContext.registerModule(GraphiteIntegrationTest.class);
         IGuiceContext.instance().inject();
         MetricRegistry registry = IGuiceContext.get(MetricRegistry.class);
         Assertions.assertNotNull(registry);

@@ -1,5 +1,6 @@
 package com.guicedee.metrics.implementations.mp;
 
+import com.guicedee.metrics.implementations.MetricsPreStartup;
 import org.eclipse.microprofile.metrics.*;
 import org.eclipse.microprofile.metrics.Counter;
 import org.eclipse.microprofile.metrics.Gauge;
@@ -68,22 +69,27 @@ public class MPMetricRegistry implements MetricRegistry {
 
     private void register(String qualifiedName, com.codahale.metrics.Gauge<?> gauge) {
         delegate.register(qualifiedName, gauge);
-        com.guicedee.metrics.implementations.MetricsPreStartup.trackGauge(delegate, qualifiedName, gauge);
+        MetricsPreStartup.trackGauge(delegate, qualifiedName, gauge);
+    }
+
+    private Counter counterForName(String qualifiedName) {
+        return new MPCounter(MetricsPreStartup.getOrRegister(delegate, qualifiedName,
+                supplier -> delegate.counter(qualifiedName, supplier), com.codahale.metrics.Counter::new));
     }
 
     @Override
     public Counter counter(String name) {
-        return new MPCounter(delegate.counter(name));
+        return counterForName(name);
     }
 
     @Override
     public Counter counter(String name, Tag... tags) {
-        return new MPCounter(delegate.counter(getQualifiedName(name, tags)));
+        return counterForName(getQualifiedName(name, tags));
     }
 
     @Override
     public Counter counter(MetricID metricID) {
-        return new MPCounter(delegate.counter(getQualifiedName(metricID)));
+        return counterForName(getQualifiedName(metricID));
     }
 
     @Override
@@ -134,19 +140,25 @@ public class MPMetricRegistry implements MetricRegistry {
         return gauge(metadata.getName(), supplier, tags);
     }
 
+    private Histogram histogramForName(String qualifiedName) {
+        return new MPHistogram(MetricsPreStartup.getOrRegister(delegate, qualifiedName,
+                supplier -> delegate.histogram(qualifiedName, supplier),
+                () -> new com.codahale.metrics.Histogram(new com.codahale.metrics.ExponentiallyDecayingReservoir())));
+    }
+
     @Override
     public Histogram histogram(String name) {
-        return new MPHistogram(delegate.histogram(name));
+        return histogramForName(name);
     }
 
     @Override
     public Histogram histogram(String name, Tag... tags) {
-        return new MPHistogram(delegate.histogram(getQualifiedName(name, tags)));
+        return histogramForName(getQualifiedName(name, tags));
     }
 
     @Override
     public Histogram histogram(MetricID metricID) {
-        return new MPHistogram(delegate.histogram(getQualifiedName(metricID)));
+        return histogramForName(getQualifiedName(metricID));
     }
 
     @Override
@@ -159,19 +171,24 @@ public class MPMetricRegistry implements MetricRegistry {
         return histogram(metadata.getName(), tags);
     }
 
+    private Timer timerForName(String qualifiedName) {
+        return new MPTimer(MetricsPreStartup.getOrRegister(delegate, qualifiedName,
+                supplier -> delegate.timer(qualifiedName, supplier), com.codahale.metrics.Timer::new));
+    }
+
     @Override
     public Timer timer(String name) {
-        return new MPTimer(delegate.timer(name));
+        return timerForName(name);
     }
 
     @Override
     public Timer timer(String name, Tag... tags) {
-        return new MPTimer(delegate.timer(getQualifiedName(name, tags)));
+        return timerForName(getQualifiedName(name, tags));
     }
 
     @Override
     public Timer timer(MetricID metricID) {
-        return new MPTimer(delegate.timer(getQualifiedName(metricID)));
+        return timerForName(getQualifiedName(metricID));
     }
 
     @Override

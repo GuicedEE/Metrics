@@ -130,6 +130,45 @@ class MetricsLifecycleResetTest {
     }
 
     @Test
+    void metricsCreatedThroughMicroProfileAreClearedFromCallerRegistryBetweenGenerations() throws Exception {
+        var caller = new MetricRegistry();
+        String name = registryName("metrics-lifecycle-caller-state");
+        SharedMetricRegistries.add(name, caller);
+        var existing = caller.counter("caller-counter");
+        existing.inc(5);
+
+        var first = start().getInstance(org.eclipse.microprofile.metrics.MetricRegistry.class);
+        assertEquals(5, first.counter("caller-counter").getCount());
+        first.counter("generation.counter").inc();
+        var histogram = first.histogram("generation.histogram");
+        var timer = first.timer("generation.timer");
+        caller.histogram("generation.histogram").update(4);
+        caller.timer("generation.timer").update(1, TimeUnit.MILLISECONDS);
+        assertEquals(1, histogram.getCount());
+        assertEquals(1, timer.getCount());
+
+        first.counter("replacement").inc();
+        assertTrue(first.remove("replacement"));
+        var replacement = caller.counter("replacement");
+        replacement.inc(9);
+        IGuiceContext.instance().destroy();
+
+        assertSame(caller, SharedMetricRegistries.getOrCreate(name));
+        assertSame(existing, caller.getCounters().get("caller-counter"));
+        assertSame(replacement, caller.getCounters().get("replacement"));
+        assertEquals(5, existing.getCount());
+        assertEquals(9, replacement.getCount());
+        assertFalse(caller.getNames().contains("generation.counter"));
+        assertFalse(caller.getNames().contains("generation.histogram"));
+        assertFalse(caller.getNames().contains("generation.timer"));
+
+        var second = start().getInstance(org.eclipse.microprofile.metrics.MetricRegistry.class);
+        assertEquals(0, second.counter("generation.counter").getCount());
+        assertEquals(0, second.histogram("generation.histogram").getCount());
+        assertEquals(0, second.timer("generation.timer").getCount());
+    }
+
+    @Test
     void graphiteReporterIsReplacedAndStoppedPerGenerationAgainstLoopbackSockets() throws Exception {
         assertEquals(0, reporterThreads(), "no stale reporter before the test");
         try (var stubA = new GraphiteStub(); var stubB = new GraphiteStub()) {

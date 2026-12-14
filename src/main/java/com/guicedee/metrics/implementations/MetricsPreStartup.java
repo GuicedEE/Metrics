@@ -15,6 +15,8 @@ import com.codahale.metrics.Metric;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Pre-startup hook that discovers {@link MetricsOptions} from the classpath
@@ -26,10 +28,11 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, I
     private static MetricsOptions options;
     private static MetricRegistry ownedRegistry;
     private static String ownedRegistryName;
+    private static MetricRegistry callerRegistry;
     private static GraphiteReporter reporter;
-    private static final List<TrackedGauge> gauges = new ArrayList<>();
+    private static final List<TrackedMetric> trackedMetrics = new ArrayList<>();
 
-    private record TrackedGauge(MetricRegistry registry, String name, Metric gauge) {}
+    private record TrackedMetric(MetricRegistry registry, String name, Metric metric) {}
 
     public static synchronized MetricRegistry registry() {
         String name = options == null ? "vertx" : options.registryName();
@@ -37,7 +40,10 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, I
         if (name.equals(ownedRegistryName)) return ownedRegistry;
         var created = new MetricRegistry();
         var existing = SharedMetricRegistries.add(name, created);
-        if (existing != null) return existing;
+        if (existing != null) {
+            callerRegistry = existing;
+            return existing;
+        }
         ownedRegistry = created;
         ownedRegistryName = name;
         return created;
@@ -60,20 +66,53 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, I
      * @param gauge    the registered gauge
      */
     public static synchronized void trackGauge(MetricRegistry registry, String name, Metric gauge) {
-        gauges.removeIf(tracked -> tracked.registry().getMetrics().get(tracked.name()) != tracked.gauge());
-        gauges.add(new TrackedGauge(registry, name, gauge));
+        trackMetric(registry, name, gauge);
+    }
+
+    /**
+     * Uses Dropwizard's metric factory to identify metrics first installed through the MicroProfile facade.
+     * The caller's shared registry survives destroy, so the installed instance is tracked for removal.
+     */
+    public static synchronized <T extends Metric> T getOrRegister(
+            MetricRegistry registry, String name, Function<MetricRegistry.MetricSupplier<T>, T> lookup,
+            Supplier<T> factory) {
+        if (registry != callerRegistry) {
+            return lookup.apply(factory::get);
+        }
+
+        class Creation implements MetricRegistry.MetricSupplier<T> {
+            private T candidate;
+
+            @Override
+            public T newMetric() {
+                candidate = factory.get();
+                return candidate;
+            }
+        }
+
+        var creation = new Creation();
+        T metric = lookup.apply(creation);
+        if (creation.candidate != null && metric == creation.candidate) {
+            trackMetric(registry, name, metric);
+        }
+        return metric;
+    }
+
+    private static void trackMetric(MetricRegistry registry, String name, Metric metric) {
+        trackedMetrics.removeIf(tracked -> tracked.registry().getMetrics().get(tracked.name()) != tracked.metric());
+        trackedMetrics.add(new TrackedMetric(registry, name, metric));
     }
 
     @Override
     public void onDestroy() {
         synchronized (MetricsPreStartup.class) {
             try {
-                for (var tracked : gauges) {
-                    if (tracked.registry().getMetrics().get(tracked.name()) == tracked.gauge()) {
+                for (var tracked : trackedMetrics) {
+                    if (tracked.registry().getMetrics().get(tracked.name()) == tracked.metric()) {
                         tracked.registry().remove(tracked.name());
                     }
                 }
-                gauges.clear();
+                trackedMetrics.clear();
                 if (reporter != null) reporter.close();
             } finally {
                 if (ownedRegistryName != null && SharedMetricRegistries.names().contains(ownedRegistryName)
@@ -81,6 +120,7 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, I
                     SharedMetricRegistries.remove(ownedRegistryName);
                 }
                 reporter = null;
+                callerRegistry = null;
                 ownedRegistryName = null;
                 ownedRegistry = null;
                 options = null;

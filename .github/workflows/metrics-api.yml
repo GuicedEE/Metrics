@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: GuicedEE/MicroProfile-TCK
-          ref: e14f80cbe1e78827b25e8970f601561ba803a02f
+          ref: 8f8cbdab6e717656d1cb534f8322dc65d4f78069
           path: tck
           persist-credentials: false
       - uses: actions/setup-java@v4
@@ -36,11 +36,15 @@ jobs:
           sha256sum ../target/metrics-2.7.0-SNAPSHOT.jar
       - name: Run standalone MicroProfile Metrics API 5.1.2
         working-directory: tck
-        run: python scripts/run_tcks.py --suite metrics-api --run-id metrics --port-base 28480
+        run: |
+          python scripts/prepare_jpms.py --suite metrics-api --with-cdi
+          python scripts/run_tcks.py --suite metrics-api --with-cdi --jvm-args-file target/jpms-metrics-api-with-cdi/jvm.args --run-id metrics --port-base 28480
       - name: Report selection and runtime
         if: always()
         working-directory: tck
         run: |
+          mkdir -p target/runs/metrics
+          cp -r target/jpms-metrics-api-with-cdi target/runs/metrics/
           cat target/runs/metrics/SUMMARY.md
           tail -40 target/runs/metrics/metrics-api/maven.log
           python - <<'PY'

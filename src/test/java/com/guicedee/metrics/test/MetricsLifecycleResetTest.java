@@ -171,6 +171,34 @@ class MetricsLifecycleResetTest {
     }
 
     @Test
+    void taggedCountersAndTimersUseTheSameIdsInEitherTagOrderAcrossRestarts() throws Exception {
+        registryName("metrics-lifecycle-tag-order");
+        var method = new org.eclipse.microprofile.metrics.Tag("method", "GET");
+        var outcome = new org.eclipse.microprofile.metrics.Tag("outcome", "success");
+        var counterId = new org.eclipse.microprofile.metrics.MetricID("requests", method, outcome);
+        var timerId = new org.eclipse.microprofile.metrics.MetricID("latency", method, outcome);
+
+        var first = start().getInstance(org.eclipse.microprofile.metrics.MetricRegistry.class);
+        first.counter("requests", outcome, method).inc();
+        var firstCounter = first.getCounter(counterId);
+        assertNotNull(firstCounter);
+        assertEquals(1, firstCounter.getCount());
+        first.timer("latency", outcome, method);
+        assertNotNull(first.getTimer(timerId));
+
+        IGuiceContext.instance().destroy();
+        var second = start().getInstance(org.eclipse.microprofile.metrics.MetricRegistry.class);
+        assertNull(second.getCounter(counterId));
+        assertNull(second.getTimer(timerId));
+
+        second.counter(counterId).inc(2);
+        assertEquals(2, second.counter("requests", outcome, method).getCount());
+        second.timer(timerId);
+        assertTrue(second.remove(new org.eclipse.microprofile.metrics.MetricID("latency", outcome, method)));
+        assertNull(second.getTimer(timerId));
+    }
+
+    @Test
     void graphiteReporterIsReplacedAndStoppedPerGenerationAgainstLoopbackSockets() throws Exception {
         assertEquals(0, reporterThreads(), "no stale reporter before the test");
         try (var stubA = new GraphiteStub(); var stubB = new GraphiteStub()) {

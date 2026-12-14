@@ -41,13 +41,8 @@ public class MPMetricRegistry implements MetricRegistry {
         if (tags == null || tags.length == 0) {
             return name;
         }
-        StringBuilder sb = new StringBuilder(name);
-        for (Tag tag : tags) {
-            if (tag != null) {
-                sb.append(";").append(tag.getTagName()).append("=").append(tag.getTagValue());
-            }
-        }
-        return sb.toString();
+        Tag[] metricTags = Arrays.stream(tags).filter(Objects::nonNull).toArray(Tag[]::new);
+        return getQualifiedName(new MetricID(name, metricTags));
     }
 
     /**
@@ -63,7 +58,7 @@ public class MPMetricRegistry implements MetricRegistry {
             return name;
         }
         StringBuilder sb = new StringBuilder(name);
-        tags.forEach((k, v) -> sb.append(";").append(k).append("=").append(v));
+        new TreeMap<>(tags).forEach((k, v) -> sb.append(";").append(k).append("=").append(v));
         return sb.toString();
     }
 

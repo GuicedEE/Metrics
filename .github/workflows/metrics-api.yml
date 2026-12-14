@@ -1,0 +1,63 @@
+name: Official Metrics API TCK
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  metrics-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: GuicedEE/MicroProfile-TCK
+          ref: e14f80cbe1e78827b25e8970f601561ba803a02f
+          path: tck
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Build pinned harness and current Metrics candidate
+        working-directory: tck
+        run: |
+          bash scripts/bootstrap-maven.sh
+          ./mvnw -v
+          ./mvnw -B -ntp -pl harness -am install
+          ./mvnw -B -ntp -f ../pom.xml -DskipTests install
+          sha256sum ../target/metrics-2.7.0-SNAPSHOT.jar
+      - name: Run standalone MicroProfile Metrics API 5.1.2
+        working-directory: tck
+        run: python scripts/run_tcks.py --suite metrics-api --run-id metrics --port-base 28480
+      - name: Report selection and runtime
+        if: always()
+        working-directory: tck
+        run: |
+          cat target/runs/metrics/SUMMARY.md
+          tail -40 target/runs/metrics/metrics-api/maven.log
+          python - <<'PY'
+          import json, pathlib, hashlib
+          root = pathlib.Path('target/runs/metrics/metrics-api')
+          row = next(x for x in json.loads(pathlib.Path('reports/inventory.json').read_text()) if x['id']=='metrics-api')
+          (root/'selection.json').write_text(json.dumps(row,indent=2))
+          jars = [pathlib.Path(p) for p in (root/'classpath.txt').read_text().strip().split(':')]
+          for jar, expected in [('microprofile-metrics-api-tck-5.1.2.jar',row['sha256']),('metrics-2.7.0-SNAPSHOT.jar',hashlib.sha256(pathlib.Path('../target/metrics-2.7.0-SNAPSHOT.jar').read_bytes()).hexdigest())]:
+              [resolved] = [p for p in jars if p.name==jar]
+              print(jar,expected)
+              if hashlib.sha256(resolved.read_bytes()).hexdigest()!=expected:
+                  raise SystemExit('Runtime artifact mismatch')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: metrics-api-evidence
+          path: tck/target/runs/metrics/
+          if-no-files-found: error

@@ -32,7 +32,7 @@ jobs:
           bash scripts/bootstrap-maven.sh
           ./mvnw -v
           ./mvnw -B -ntp -pl harness -am install
-          ./mvnw -B -ntp -f ../pom.xml -DskipTests install
+          ./mvnw -B -ntp -s "$PWD/.mvn/settings.xml" -f ../pom.xml -DskipTests install
           sha256sum ../target/metrics-2.7.0-SNAPSHOT.jar
       - name: Run standalone MicroProfile Metrics API 5.1.2
         working-directory: tck

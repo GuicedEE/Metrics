@@ -22,6 +22,7 @@ permissions:
   checks: write
   pull-requests: write
 
+# Metrics scanner excluded until the SonarCloud project has working analysis credentials.
 jobs:
   verify:
     if: ${{ github.event_name == 'pull_request' }}
@@ -29,8 +30,6 @@ jobs:
     with:
       baseDir: ''
       name: 'Guiced Metrics'
-      sonarProjectName: 'GuicedEE_Metrics'
-      sonarOrganization: 'guicedee'
       skipDeploy: 'true'
     secrets: inherit
   deploy:
@@ -39,8 +38,6 @@ jobs:
     with:
       baseDir: ''
       name: 'Guiced Metrics'
-      sonarProjectName: 'GuicedEE_Metrics'
-      sonarOrganization: 'guicedee'
       snapshotOnly: ${{ github.event_name == 'push' }}
       publishToCentral: ${{inputs.centralRelease}}
     secrets: inherit

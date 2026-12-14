@@ -13,6 +13,7 @@ public class PrometheusIntegrationTest {
 
     @Test
     public void testPrometheusConfiguration() {
+        IGuiceContext.registerModule(PrometheusIntegrationTest.class);
         IGuiceContext.instance().inject();
         MetricRegistry registry = IGuiceContext.get(MetricRegistry.class);
         Assertions.assertNotNull(registry);

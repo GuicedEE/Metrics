@@ -34,6 +34,8 @@ class MetricsLifecycleResetTest {
 
     @BeforeEach
     void isolate() {
+        // A preceding integration test may have started a different registry.
+        IGuiceContext.instance().destroy();
         set("GUICEDEE_DISCOVERY_MODE", "spi");
         set("HTTP_ENABLED", "false");
         set("HTTPS_ENABLED", "false");

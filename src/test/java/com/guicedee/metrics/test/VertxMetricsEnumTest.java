@@ -15,6 +15,7 @@ public class VertxMetricsEnumTest {
 
     @BeforeAll
     public static void setup() {
+        IGuiceContext.registerModule(VertxMetricsEnumTest.class);
         IGuiceContext.instance().inject();
     }
 

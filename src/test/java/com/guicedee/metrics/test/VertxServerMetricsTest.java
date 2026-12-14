@@ -24,6 +24,7 @@ public class VertxServerMetricsTest {
 
     @Test
     public void testServerMetrics() throws Exception {
+        IGuiceContext.registerModule(VertxServerMetricsTest.class);
         IGuiceContext.instance().inject();
 
         // Vertx is a singleton, so we need to be careful.

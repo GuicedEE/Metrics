@@ -4,6 +4,8 @@ import com.codahale.metrics.MetricRegistry;
 import com.codahale.metrics.SharedMetricRegistries;
 import com.google.inject.Injector;
 import com.guicedee.client.IGuiceContext;
+import com.guicedee.metrics.implementations.mp.MPMetricRegistryProvider;
+import org.eclipse.microprofile.metrics.MetricID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -196,6 +198,86 @@ class MetricsLifecycleResetTest {
         second.timer(timerId);
         assertTrue(second.remove(new org.eclipse.microprofile.metrics.MetricID("latency", outcome, method)));
         assertNull(second.getTimer(timerId));
+    }
+
+    @Test
+    void restartClearsMetricsAddedThroughAnEarlierProviderResultAfterSelectingAnotherCallerRegistry() throws Exception {
+        String firstName = registryName("metrics-lifecycle-first-caller");
+        var firstCaller = new MetricRegistry();
+        SharedMetricRegistries.add(firstName, firstCaller);
+        var firstCallerCounter = firstCaller.counter("caller.counter");
+        firstCallerCounter.inc(5);
+        start();
+
+        var provider = new MPMetricRegistryProvider();
+        var first = provider.get();
+        String secondName = registryName("metrics-lifecycle-second-caller");
+        var secondCaller = new MetricRegistry();
+        SharedMetricRegistries.add(secondName, secondCaller);
+        var secondCallerCounter = secondCaller.counter("caller.counter");
+        secondCallerCounter.inc(7);
+        var second = provider.get();
+
+        var counterId = new MetricID("generation.counter");
+        var histogramId = new MetricID("generation.histogram");
+        var timerId = new MetricID("generation.timer");
+        first.counter(counterId).inc();
+        first.histogram(histogramId);
+        first.timer(timerId);
+        second.counter(counterId).inc(2);
+        assertEquals(1, first.getCounter(counterId).getCount());
+        assertEquals(2, second.getCounter(counterId).getCount());
+        assertNotNull(first.getHistogram(histogramId));
+        assertNotNull(first.getTimer(timerId));
+        assertNull(second.getHistogram(histogramId));
+        assertNull(second.getTimer(timerId));
+
+        IGuiceContext.instance().destroy();
+        assertSame(firstCaller, SharedMetricRegistries.getOrCreate(firstName));
+        assertSame(secondCaller, SharedMetricRegistries.getOrCreate(secondName));
+        assertSame(firstCallerCounter, firstCaller.getCounters().get("caller.counter"));
+        assertSame(secondCallerCounter, secondCaller.getCounters().get("caller.counter"));
+        assertEquals(5, firstCallerCounter.getCount());
+        assertEquals(7, secondCallerCounter.getCount());
+        assertNull(first.getCounter(counterId));
+        assertNull(first.getHistogram(histogramId));
+        assertNull(first.getTimer(timerId));
+        assertNull(second.getCounter(counterId));
+
+        set("METRICS_REGISTRY_NAME", firstName);
+        var restarted = start().getInstance(org.eclipse.microprofile.metrics.MetricRegistry.class);
+        assertNull(restarted.getCounter(counterId));
+        assertNull(restarted.getHistogram(histogramId));
+        assertNull(restarted.getTimer(timerId));
+        assertEquals(0, restarted.counter(counterId).getCount());
+        assertEquals(0, restarted.histogram(histogramId).getCount());
+        assertEquals(0, restarted.timer(timerId).getCount());
+    }
+
+    @Test
+    void restartReleasesBothOwnedRegistriesAfterTheProviderSelectsAnotherName() throws Exception {
+        String firstName = registryName("metrics-lifecycle-first-owned");
+        var firstRegistry = start().getInstance(MetricRegistry.class);
+        var provider = new MPMetricRegistryProvider();
+        var counterId = new MetricID("generation.counter");
+        provider.get().counter(counterId).inc();
+
+        String secondName = registryName("metrics-lifecycle-second-owned");
+        var second = provider.get();
+        second.counter(counterId).inc(2);
+        var secondRegistry = SharedMetricRegistries.getOrCreate(secondName);
+        assertNotSame(firstRegistry, secondRegistry);
+        assertEquals(1, firstRegistry.getCounters().get(counterId.getName()).getCount());
+        assertEquals(2, secondRegistry.getCounters().get(counterId.getName()).getCount());
+
+        IGuiceContext.instance().destroy();
+        assertFalse(SharedMetricRegistries.names().contains(firstName));
+        assertFalse(SharedMetricRegistries.names().contains(secondName));
+
+        set("METRICS_REGISTRY_NAME", firstName);
+        var restarted = start();
+        assertNotSame(firstRegistry, restarted.getInstance(MetricRegistry.class));
+        assertNull(restarted.getInstance(org.eclipse.microprofile.metrics.MetricRegistry.class).getCounter(counterId));
     }
 
     @Test

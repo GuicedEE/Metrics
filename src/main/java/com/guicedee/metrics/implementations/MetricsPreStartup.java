@@ -14,7 +14,12 @@ import lombok.Getter;
 import com.codahale.metrics.Metric;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -26,9 +31,8 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, I
 
     @Getter
     private static MetricsOptions options;
-    private static MetricRegistry ownedRegistry;
-    private static String ownedRegistryName;
-    private static MetricRegistry callerRegistry;
+    private static final Map<String, MetricRegistry> ownedRegistries = new LinkedHashMap<>();
+    private static final Set<MetricRegistry> callerRegistries = Collections.newSetFromMap(new IdentityHashMap<>());
     private static GraphiteReporter reporter;
     private static final List<TrackedMetric> trackedMetrics = new ArrayList<>();
 
@@ -37,15 +41,15 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, I
     public static synchronized MetricRegistry registry() {
         String name = options == null ? "vertx" : options.registryName();
         if (name == null || name.isEmpty()) name = "vertx";
-        if (name.equals(ownedRegistryName)) return ownedRegistry;
+        var owned = ownedRegistries.get(name);
+        if (owned != null) return owned;
         var created = new MetricRegistry();
         var existing = SharedMetricRegistries.add(name, created);
         if (existing != null) {
-            callerRegistry = existing;
+            callerRegistries.add(existing);
             return existing;
         }
-        ownedRegistry = created;
-        ownedRegistryName = name;
+        ownedRegistries.put(name, created);
         return created;
     }
 
@@ -76,7 +80,8 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, I
     public static synchronized <T extends Metric> T getOrRegister(
             MetricRegistry registry, String name, Function<MetricRegistry.MetricSupplier<T>, T> lookup,
             Supplier<T> factory) {
-        if (registry != callerRegistry) {
+        // A facade obtained earlier can still write to its caller registry after the configured name changes.
+        if (!callerRegistries.contains(registry)) {
             return lookup.apply(factory::get);
         }
 
@@ -115,14 +120,15 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, I
                 trackedMetrics.clear();
                 if (reporter != null) reporter.close();
             } finally {
-                if (ownedRegistryName != null && SharedMetricRegistries.names().contains(ownedRegistryName)
-                        && SharedMetricRegistries.getOrCreate(ownedRegistryName) == ownedRegistry) {
-                    SharedMetricRegistries.remove(ownedRegistryName);
-                }
+                ownedRegistries.forEach((name, registry) -> {
+                    if (SharedMetricRegistries.names().contains(name)
+                            && SharedMetricRegistries.getOrCreate(name) == registry) {
+                        SharedMetricRegistries.remove(name);
+                    }
+                });
                 reporter = null;
-                callerRegistry = null;
-                ownedRegistryName = null;
-                ownedRegistry = null;
+                callerRegistries.clear();
+                ownedRegistries.clear();
                 options = null;
             }
         }

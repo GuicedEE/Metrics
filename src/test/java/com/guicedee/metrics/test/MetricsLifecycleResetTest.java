@@ -281,6 +281,60 @@ class MetricsLifecycleResetTest {
     }
 
     @Test
+    void removalByNameClearsTaggedVariantsAcrossProviderResultsAndRestart() throws Exception {
+        String registryName = registryName("metrics-lifecycle-remove-family");
+        var caller = new MetricRegistry();
+        SharedMetricRegistries.add(registryName, caller);
+        String name = "suite.requests";
+        var callerId = new MetricID(name + ";native=value");
+        var callerCounter = caller.counter(callerId.getName());
+        callerCounter.inc(7);
+        start();
+
+        var provider = new MPMetricRegistryProvider();
+        var first = provider.get();
+        var siblingId = new MetricID(name + ".total", new org.eclipse.microprofile.metrics.Tag("variant", "0"));
+        first.counter(siblingId).inc(3);
+        var variants = new java.util.ArrayList<MetricID>();
+        variants.add(new MetricID(name));
+        for (int i = 1; i < 18; i++) {
+            variants.add(new MetricID(name, new org.eclipse.microprofile.metrics.Tag("variant", Integer.toString(i))));
+        }
+        variants.forEach(id -> first.counter(id).inc());
+
+        var next = provider.get();
+        var fixtureIds = new java.util.HashSet<>(variants);
+        fixtureIds.add(callerId);
+        fixtureIds.add(siblingId);
+        assertEquals(fixtureIds, next.getCounters((id, metric) -> fixtureIds.contains(id)).keySet());
+        var exactId = variants.get(1);
+        assertTrue(next.remove(exactId));
+        assertNull(first.getCounter(exactId));
+        assertEquals(1, first.getCounter(variants.get(2)).getCount());
+        first.counter(exactId).inc();
+
+        assertTrue(next.remove(name));
+        assertFalse(next.remove(name));
+        assertEquals(java.util.Set.of(callerId, siblingId),
+                first.getCounters((id, metric) -> fixtureIds.contains(id)).keySet());
+        variants.forEach(id -> assertNull(first.getCounter(id), id.toString()));
+        assertEquals(3, first.getCounter(siblingId).getCount());
+        assertSame(callerCounter, caller.getCounters().get(callerId.getName()));
+
+        first.counter(exactId).inc(4);
+        IGuiceContext.instance().destroy();
+        start();
+        var restarted = provider.get();
+        assertSame(caller, SharedMetricRegistries.getOrCreate(registryName));
+        variants.forEach(id -> assertNull(restarted.getCounter(id), id.toString()));
+        assertNull(restarted.getCounter(siblingId));
+        assertEquals(7, restarted.getCounter(callerId).getCount());
+        assertEquals(0, restarted.counter(exactId).getCount());
+        assertTrue(restarted.remove(name));
+        assertNull(restarted.getCounter(exactId));
+    }
+
+    @Test
     void graphiteReporterIsReplacedAndStoppedPerGenerationAgainstLoopbackSockets() throws Exception {
         assertEquals(0, reporterThreads(), "no stale reporter before the test");
         try (var stubA = new GraphiteStub(); var stubB = new GraphiteStub()) {

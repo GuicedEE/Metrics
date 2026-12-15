@@ -16,6 +16,11 @@ import java.util.stream.Collectors;
  * MicroProfile {@link MetricRegistry} implementation backed by a Dropwizard {@link com.codahale.metrics.MetricRegistry}.
  */
 public class MPMetricRegistry implements MetricRegistry {
+    // Provider results over the same delegate share the IDs. Weak keys let retired registries
+    // and removed metrics be collected without retaining their gauges or other state.
+    private static final Map<com.codahale.metrics.MetricRegistry,
+            Map<com.codahale.metrics.Metric, MetricID>> taggedIds = new WeakHashMap<>();
+
     private final com.codahale.metrics.MetricRegistry delegate;
     private final String scope;
 
@@ -30,19 +35,33 @@ public class MPMetricRegistry implements MetricRegistry {
         this.scope = scope;
     }
 
-    /**
-     * Builds a qualified metric name incorporating any tags.
-     *
-     * @param name the base metric name
-     * @param tags optional tags to append
-     * @return the qualified metric name
-     */
-    private String getQualifiedName(String name, Tag... tags) {
+    private static MetricID metricId(String name, Tag... tags) {
         if (tags == null || tags.length == 0) {
-            return name;
+            return new MetricID(name);
         }
         Tag[] metricTags = Arrays.stream(tags).filter(Objects::nonNull).toArray(Tag[]::new);
-        return getQualifiedName(new MetricID(name, metricTags));
+        return new MetricID(name, metricTags);
+    }
+
+    private void rememberTaggedId(MetricID id, com.codahale.metrics.Metric metric) {
+        if (!id.getTags().isEmpty()) {
+            synchronized (taggedIds) {
+                taggedIds.computeIfAbsent(delegate, registry -> new WeakHashMap<>()).putIfAbsent(metric, id);
+            }
+        }
+    }
+
+    private MetricID registeredId(String qualifiedName, com.codahale.metrics.Metric metric) {
+        MetricID id;
+        synchronized (taggedIds) {
+            var ids = taggedIds.get(delegate);
+            id = ids == null ? null : ids.get(metric);
+        }
+        // A Dropwizard metric can also be registered separately under a different name.
+        if (id != null && qualifiedName.equals(getQualifiedName(id))) {
+            return id;
+        }
+        return new MetricID(qualifiedName);
     }
 
     /**
@@ -62,29 +81,31 @@ public class MPMetricRegistry implements MetricRegistry {
         return sb.toString();
     }
 
-    private void register(String qualifiedName, com.codahale.metrics.Gauge<?> gauge) {
+    private <T extends Number> Gauge<T> registerGauge(MetricID id, com.codahale.metrics.Gauge<T> gauge) {
+        String qualifiedName = getQualifiedName(id);
         delegate.register(qualifiedName, gauge);
         MetricsPreStartup.trackGauge(delegate, qualifiedName, gauge);
-    }
-
-    private Counter counterForName(String qualifiedName) {
-        return new MPCounter(MetricsPreStartup.getOrRegister(delegate, qualifiedName,
-                supplier -> delegate.counter(qualifiedName, supplier), com.codahale.metrics.Counter::new));
+        rememberTaggedId(id, gauge);
+        return new MPGauge<>(gauge);
     }
 
     @Override
     public Counter counter(String name) {
-        return counterForName(name);
+        return counter(new MetricID(name));
     }
 
     @Override
     public Counter counter(String name, Tag... tags) {
-        return counterForName(getQualifiedName(name, tags));
+        return counter(metricId(name, tags));
     }
 
     @Override
     public Counter counter(MetricID metricID) {
-        return counterForName(getQualifiedName(metricID));
+        String qualifiedName = getQualifiedName(metricID);
+        var metric = MetricsPreStartup.getOrRegister(delegate, qualifiedName,
+                supplier -> delegate.counter(qualifiedName, supplier), com.codahale.metrics.Counter::new);
+        rememberTaggedId(metricID, metric);
+        return new MPCounter(metric);
     }
 
     @Override
@@ -99,16 +120,12 @@ public class MPMetricRegistry implements MetricRegistry {
 
     @Override
     public <T, R extends Number> Gauge<R> gauge(String name, T object, Function<T, R> func, Tag... tags) {
-        com.codahale.metrics.Gauge<R> dwGauge = () -> func.apply(object);
-        register(getQualifiedName(name, tags), dwGauge);
-        return new MPGauge<>(dwGauge);
+        return gauge(metricId(name, tags), object, func);
     }
 
     @Override
     public <T, R extends Number> Gauge<R> gauge(MetricID metricID, T object, Function<T, R> func) {
-        com.codahale.metrics.Gauge<R> dwGauge = () -> func.apply(object);
-        register(getQualifiedName(metricID), dwGauge);
-        return new MPGauge<>(dwGauge);
+        return registerGauge(metricID, () -> func.apply(object));
     }
 
     @Override
@@ -118,16 +135,12 @@ public class MPMetricRegistry implements MetricRegistry {
 
     @Override
     public <T extends Number> Gauge<T> gauge(String name, Supplier<T> supplier, Tag... tags) {
-        com.codahale.metrics.Gauge<T> dwGauge = supplier::get;
-        register(getQualifiedName(name, tags), dwGauge);
-        return new MPGauge<>(dwGauge);
+        return gauge(metricId(name, tags), supplier);
     }
 
     @Override
     public <T extends Number> Gauge<T> gauge(MetricID metricID, Supplier<T> supplier) {
-        com.codahale.metrics.Gauge<T> dwGauge = supplier::get;
-        register(getQualifiedName(metricID), dwGauge);
-        return new MPGauge<>(dwGauge);
+        return registerGauge(metricID, supplier::get);
     }
 
     @Override
@@ -135,25 +148,24 @@ public class MPMetricRegistry implements MetricRegistry {
         return gauge(metadata.getName(), supplier, tags);
     }
 
-    private Histogram histogramForName(String qualifiedName) {
-        return new MPHistogram(MetricsPreStartup.getOrRegister(delegate, qualifiedName,
-                supplier -> delegate.histogram(qualifiedName, supplier),
-                () -> new com.codahale.metrics.Histogram(new com.codahale.metrics.ExponentiallyDecayingReservoir())));
-    }
-
     @Override
     public Histogram histogram(String name) {
-        return histogramForName(name);
+        return histogram(new MetricID(name));
     }
 
     @Override
     public Histogram histogram(String name, Tag... tags) {
-        return histogramForName(getQualifiedName(name, tags));
+        return histogram(metricId(name, tags));
     }
 
     @Override
     public Histogram histogram(MetricID metricID) {
-        return histogramForName(getQualifiedName(metricID));
+        String qualifiedName = getQualifiedName(metricID);
+        var metric = MetricsPreStartup.getOrRegister(delegate, qualifiedName,
+                supplier -> delegate.histogram(qualifiedName, supplier),
+                () -> new com.codahale.metrics.Histogram(new com.codahale.metrics.ExponentiallyDecayingReservoir()));
+        rememberTaggedId(metricID, metric);
+        return new MPHistogram(metric);
     }
 
     @Override
@@ -166,24 +178,23 @@ public class MPMetricRegistry implements MetricRegistry {
         return histogram(metadata.getName(), tags);
     }
 
-    private Timer timerForName(String qualifiedName) {
-        return new MPTimer(MetricsPreStartup.getOrRegister(delegate, qualifiedName,
-                supplier -> delegate.timer(qualifiedName, supplier), com.codahale.metrics.Timer::new));
-    }
-
     @Override
     public Timer timer(String name) {
-        return timerForName(name);
+        return timer(new MetricID(name));
     }
 
     @Override
     public Timer timer(String name, Tag... tags) {
-        return timerForName(getQualifiedName(name, tags));
+        return timer(metricId(name, tags));
     }
 
     @Override
     public Timer timer(MetricID metricID) {
-        return timerForName(getQualifiedName(metricID));
+        String qualifiedName = getQualifiedName(metricID);
+        var metric = MetricsPreStartup.getOrRegister(delegate, qualifiedName,
+                supplier -> delegate.timer(qualifiedName, supplier), com.codahale.metrics.Timer::new);
+        rememberTaggedId(metricID, metric);
+        return new MPTimer(metric);
     }
 
     @Override
@@ -250,27 +261,39 @@ public class MPMetricRegistry implements MetricRegistry {
 
     @Override
     public boolean remove(String name) {
-        return delegate.remove(name);
+        Objects.requireNonNull(name);
+        boolean removed = false;
+        for (var entry : delegate.getMetrics().entrySet()) {
+            if (name.equals(registeredId(entry.getKey(), entry.getValue()).getName())) {
+                removed |= delegate.remove(entry.getKey());
+            }
+        }
+        return removed;
     }
 
     @Override
     public boolean remove(MetricID metricID) {
-        return delegate.remove(getQualifiedName(metricID));
+        String qualifiedName = getQualifiedName(metricID);
+        var metric = delegate.getMetrics().get(qualifiedName);
+        return metric != null && metricID.equals(registeredId(qualifiedName, metric))
+                && delegate.remove(qualifiedName);
     }
 
     @Override
     public void removeMatching(MetricFilter filter) {
-        delegate.removeMatching((name, metric) -> filter.matches(new MetricID(name), wrap(metric)));
+        delegate.removeMatching((name, metric) -> filter.matches(registeredId(name, metric), wrap(metric)));
     }
 
     @Override
     public SortedSet<String> getNames() {
-        return new TreeSet<>(delegate.getNames());
+        return getMetricIDs().stream().map(MetricID::getName).collect(Collectors.toCollection(TreeSet::new));
     }
 
     @Override
     public SortedSet<MetricID> getMetricIDs() {
-        return delegate.getNames().stream().map(MetricID::new).collect(Collectors.toCollection(TreeSet::new));
+        return delegate.getMetrics().entrySet().stream()
+                .map(entry -> registeredId(entry.getKey(), entry.getValue()))
+                .collect(Collectors.toCollection(TreeSet::new));
     }
 
     @Override
@@ -282,7 +305,7 @@ public class MPMetricRegistry implements MetricRegistry {
     public SortedMap<MetricID, Gauge> getGauges(MetricFilter filter) {
         SortedMap<MetricID, Gauge> map = new TreeMap<>();
         delegate.getGauges().forEach((name, dwGauge) -> {
-            MetricID id = new MetricID(name);
+            MetricID id = registeredId(name, dwGauge);
             MPGauge gauge = new MPGauge(dwGauge);
             if (filter.matches(id, gauge)) {
                 map.put(id, gauge);
@@ -300,7 +323,7 @@ public class MPMetricRegistry implements MetricRegistry {
     public SortedMap<MetricID, Counter> getCounters(MetricFilter filter) {
         SortedMap<MetricID, Counter> map = new TreeMap<>();
         delegate.getCounters().forEach((name, dwCounter) -> {
-            MetricID id = new MetricID(name);
+            MetricID id = registeredId(name, dwCounter);
             MPCounter counter = new MPCounter(dwCounter);
             if (filter.matches(id, counter)) {
                 map.put(id, counter);
@@ -318,7 +341,7 @@ public class MPMetricRegistry implements MetricRegistry {
     public SortedMap<MetricID, Histogram> getHistograms(MetricFilter filter) {
         SortedMap<MetricID, Histogram> map = new TreeMap<>();
         delegate.getHistograms().forEach((name, dwHistogram) -> {
-            MetricID id = new MetricID(name);
+            MetricID id = registeredId(name, dwHistogram);
             MPHistogram histogram = new MPHistogram(dwHistogram);
             if (filter.matches(id, histogram)) {
                 map.put(id, histogram);
@@ -336,7 +359,7 @@ public class MPMetricRegistry implements MetricRegistry {
     public SortedMap<MetricID, Timer> getTimers(MetricFilter filter) {
         SortedMap<MetricID, Timer> map = new TreeMap<>();
         delegate.getTimers().forEach((name, dwTimer) -> {
-            MetricID id = new MetricID(name);
+            MetricID id = registeredId(name, dwTimer);
             MPTimer timer = new MPTimer(dwTimer);
             if (filter.matches(id, timer)) {
                 map.put(id, timer);
@@ -349,7 +372,7 @@ public class MPMetricRegistry implements MetricRegistry {
     public SortedMap<MetricID, Metric> getMetrics(MetricFilter filter) {
         SortedMap<MetricID, Metric> map = new TreeMap<>();
         delegate.getMetrics().forEach((name, dwMetric) -> {
-            MetricID id = new MetricID(name);
+            MetricID id = registeredId(name, dwMetric);
             Metric mpMetric = wrap(dwMetric);
             if (filter.matches(id, mpMetric)) {
                 map.put(id, mpMetric);
@@ -377,7 +400,7 @@ public class MPMetricRegistry implements MetricRegistry {
     @Override
     public Map<String, Metadata> getMetadata() {
         Map<String, Metadata> map = new HashMap<>();
-        delegate.getNames().forEach(name -> map.put(name, getMetadata(name)));
+        getNames().forEach(name -> map.put(name, getMetadata(name)));
         return map;
     }
 

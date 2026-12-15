@@ -50,12 +50,15 @@ public class PrometheusIntegrationTest {
         registry.register("2xx.ratio", (Gauge<Double>) () -> Double.POSITIVE_INFINITY);
         registry.register("queue.minimum", (Gauge<Float>) () -> Float.NEGATIVE_INFINITY);
         registry.register("queue.average", (Gauge<Double>) () -> Double.NaN);
+        registry.register("queue.label", (Gauge<String>) () -> "idle");
+        registry.register("volumé", (Gauge<Integer>) () -> 5);
         registry.counter("requests").inc(Long.MAX_VALUE);
 
         Assertions.assertEquals(List.of(
                 "# TYPE _2xx_ratio gauge", "_2xx_ratio +Inf",
                 "# TYPE queue_average gauge", "queue_average NaN",
                 "# TYPE queue_minimum gauge", "queue_minimum -Inf",
+                "# TYPE volum_ gauge", "volum_ 5",
                 "# TYPE requests counter", "requests 9223372036854775807"),
                 PrometheusMetricsHandler.render(registry).lines().toList());
     }

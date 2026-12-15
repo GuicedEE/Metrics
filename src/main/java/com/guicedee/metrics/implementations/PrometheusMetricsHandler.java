@@ -11,6 +11,8 @@ import java.util.Map;
  * Vert.x route handler that renders Dropwizard metrics in Prometheus text format.
  */
 public class PrometheusMetricsHandler implements Handler<RoutingContext> {
+    private static final String GAUGE_TYPE = "gauge";
+    private static final String COUNT_SUFFIX = "_count";
 
     /**
      * {@inheritDoc}
@@ -28,11 +30,11 @@ public class PrometheusMetricsHandler implements Handler<RoutingContext> {
         StringBuilder sb = new StringBuilder();
 
         // Gauges
-        for (Map.Entry<String, Gauge> entry : registry.getGauges().entrySet()) {
+        for (var entry : registry.getGauges().entrySet()) {
             String name = sanitizeName(entry.getKey());
             Object value = entry.getValue().getValue();
             if (value instanceof Number number) {
-                appendMetric(sb, name, "gauge", number);
+                appendMetric(sb, name, GAUGE_TYPE, number);
             }
         }
 
@@ -53,11 +55,11 @@ public class PrometheusMetricsHandler implements Handler<RoutingContext> {
         for (Map.Entry<String, Meter> entry : registry.getMeters().entrySet()) {
             String name = sanitizeName(entry.getKey());
             Meter meter = entry.getValue();
-            appendMetric(sb, name + "_count", "counter", meter.getCount());
-            appendMetric(sb, name + "_m1_rate", "gauge", meter.getOneMinuteRate());
-            appendMetric(sb, name + "_m5_rate", "gauge", meter.getFiveMinuteRate());
-            appendMetric(sb, name + "_m15_rate", "gauge", meter.getFifteenMinuteRate());
-            appendMetric(sb, name + "_mean_rate", "gauge", meter.getMeanRate());
+            appendMetric(sb, name + COUNT_SUFFIX, "counter", meter.getCount());
+            appendMetric(sb, name + "_m1_rate", GAUGE_TYPE, meter.getOneMinuteRate());
+            appendMetric(sb, name + "_m5_rate", GAUGE_TYPE, meter.getFiveMinuteRate());
+            appendMetric(sb, name + "_m15_rate", GAUGE_TYPE, meter.getFifteenMinuteRate());
+            appendMetric(sb, name + "_mean_rate", GAUGE_TYPE, meter.getMeanRate());
         }
 
         // Timers
@@ -65,10 +67,10 @@ public class PrometheusMetricsHandler implements Handler<RoutingContext> {
             String name = sanitizeName(entry.getKey());
             Timer timer = entry.getValue();
             appendSummary(sb, name, timer.getSnapshot(), timer.getCount());
-            appendMetric(sb, name + "_m1_rate", "gauge", timer.getOneMinuteRate());
-            appendMetric(sb, name + "_m5_rate", "gauge", timer.getFiveMinuteRate());
-            appendMetric(sb, name + "_m15_rate", "gauge", timer.getFifteenMinuteRate());
-            appendMetric(sb, name + "_mean_rate", "gauge", timer.getMeanRate());
+            appendMetric(sb, name + "_m1_rate", GAUGE_TYPE, timer.getOneMinuteRate());
+            appendMetric(sb, name + "_m5_rate", GAUGE_TYPE, timer.getFiveMinuteRate());
+            appendMetric(sb, name + "_m15_rate", GAUGE_TYPE, timer.getFifteenMinuteRate());
+            appendMetric(sb, name + "_mean_rate", GAUGE_TYPE, timer.getMeanRate());
         }
 
         return sb.toString();
@@ -81,7 +83,7 @@ public class PrometheusMetricsHandler implements Handler<RoutingContext> {
      * @return the sanitized name
      */
     private static String sanitizeName(String name) {
-        String sanitized = name.replaceAll("[^a-zA-Z0-9_]", "_");
+        String sanitized = name.replaceAll("\\W", "_");
         if (sanitized.isEmpty() || Character.isDigit(sanitized.charAt(0))) {
             return "_" + sanitized;
         }
@@ -96,7 +98,7 @@ public class PrometheusMetricsHandler implements Handler<RoutingContext> {
         appendQuantile(sb, name, "0.98", snapshot.get98thPercentile());
         appendQuantile(sb, name, "0.99", snapshot.get99thPercentile());
         appendQuantile(sb, name, "0.999", snapshot.get999thPercentile());
-        appendSample(sb, name + "_count", count);
+        appendSample(sb, name + COUNT_SUFFIX, count);
     }
 
     private static void appendQuantile(StringBuilder sb, String name, String quantile, double value) {

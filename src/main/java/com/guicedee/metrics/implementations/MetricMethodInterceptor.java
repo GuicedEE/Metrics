@@ -2,6 +2,7 @@ package com.guicedee.metrics.implementations;
 
 import com.google.inject.Inject;
 import com.google.inject.Provider;
+import com.guicedee.client.Environment;
 import com.guicedee.metrics.MetricMethod;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;
@@ -32,69 +33,56 @@ public class MetricMethodInterceptor implements MethodInterceptor {
             annotation = method.getDeclaringClass().getAnnotation(MetricMethod.class);
         }
 
-        String name = com.guicedee.client.Environment.resolveAnnotationValue(annotation.name());
-        Object[] arguments = invocation.getArguments();
-
-        // If the method has a String parameter, use it as the name if name is empty,
-        // or as a suffix if name is provided.
-        String dynamicName = "";
-        for (Object arg : arguments) {
-            if (arg instanceof String) {
-                dynamicName = (String) arg;
-                break;
-            }
-        }
-
-        if (name.isEmpty()) {
-            if (!dynamicName.isEmpty()) {
-                name = dynamicName;
-            } else {
-                name = method.getDeclaringClass().getName() + "." + method.getName();
-            }
-        } else if (!dynamicName.isEmpty()) {
-            name = name + "." + dynamicName;
-        }
-
+        String name = metricName(method, annotation, invocation.getArguments());
         MetricRegistry registry = registryProvider.get();
         if (registry == null) {
             return invocation.proceed();
         }
 
-        Tag[] tags = new Tag[annotation.tags().length];
-        for (int i = 0; i < annotation.tags().length; i++) {
-            String tag = com.guicedee.client.Environment.resolveAnnotationValue(
-                    annotation.tags()[i]);
-            int eqIndex = tag.indexOf('=');
-            if (eqIndex > 0) {
-                tags[i] = new Tag(tag.substring(0, eqIndex), tag.substring(eqIndex + 1));
-            } else {
-                tags[i] = new Tag(tag, "");
-            }
-        }
-
-        org.eclipse.microprofile.metrics.Counter counter = registry.counter(name, tags);
+        var counter = registry.counter(name, metricTags(annotation.tags()));
         counter.inc();
 
-        // Proceed with the actual method call
         Object result = invocation.proceed();
-
-        // If the method returns a number, we might want to return the counter value instead?
-        // "the result is the current counter"
-        // If the method return type is compatible with long/Long, return the count.
-        if (method.getReturnType().equals(long.class) || method.getReturnType().equals(Long.class)) {
+        Class<?> returnType = method.getReturnType();
+        if (returnType.equals(long.class) || returnType.equals(Long.class)) {
             return counter.getCount();
         }
-        if (method.getReturnType().equals(int.class) || method.getReturnType().equals(Integer.class)) {
+        if (returnType.equals(int.class) || returnType.equals(Integer.class)) {
             return (int) counter.getCount();
         }
-        if (method.getReturnType().equals(double.class)
-                || method.getReturnType().equals(Double.class)) {
+        if (returnType.equals(double.class)
+                || returnType.equals(Double.class)) {
             return (double) counter.getCount();
         }
-        if (method.getReturnType().equals(float.class) || method.getReturnType().equals(Float.class)) {
+        if (returnType.equals(float.class) || returnType.equals(Float.class)) {
             return (float) counter.getCount();
         }
 
         return result;
+    }
+
+    private static String metricName(Method method, MetricMethod annotation, Object[] arguments) {
+        String name = Environment.resolveAnnotationValue(annotation.name());
+        for (Object argument : arguments) {
+            if (argument instanceof String suffix) {
+                if (!suffix.isEmpty()) {
+                    return name.isEmpty() ? suffix : name + "." + suffix;
+                }
+                break;
+            }
+        }
+        return name.isEmpty() ? method.getDeclaringClass().getName() + "." + method.getName() : name;
+    }
+
+    private static Tag[] metricTags(String[] configuredTags) {
+        Tag[] tags = new Tag[configuredTags.length];
+        for (int i = 0; i < configuredTags.length; i++) {
+            String tag = Environment.resolveAnnotationValue(configuredTags[i]);
+            int separator = tag.indexOf('=');
+            tags[i] = separator > 0
+                    ? new Tag(tag.substring(0, separator), tag.substring(separator + 1))
+                    : new Tag(tag, "");
+        }
+        return tags;
     }
 }

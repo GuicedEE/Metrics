@@ -224,9 +224,12 @@ public class MPMetricRegistry implements MetricRegistry {
         if (metric instanceof com.codahale.metrics.Histogram)
             return new MPHistogram((com.codahale.metrics.Histogram) metric);
         if (metric instanceof com.codahale.metrics.Timer) return new MPTimer((com.codahale.metrics.Timer) metric);
-        if (metric instanceof com.codahale.metrics.Gauge)
-            return new MPGauge<>((com.codahale.metrics.Gauge<? extends Number>) metric);
+        if (metric instanceof com.codahale.metrics.Gauge<?> gauge) return wrapGauge(gauge);
         return null;
+    }
+
+    private static Gauge<Number> wrapGauge(com.codahale.metrics.Gauge<?> gauge) {
+        return new MPGauge<>(() -> (Number) gauge.getValue());
     }
 
     @Override
@@ -303,15 +306,11 @@ public class MPMetricRegistry implements MetricRegistry {
 
     @Override
     public SortedMap<MetricID, Gauge> getGauges(MetricFilter filter) {
-        SortedMap<MetricID, Gauge> map = new TreeMap<>();
-        delegate.getGauges().forEach((name, dwGauge) -> {
-            MetricID id = registeredId(name, dwGauge);
-            MPGauge gauge = new MPGauge(dwGauge);
-            if (filter.matches(id, gauge)) {
-                map.put(id, gauge);
-            }
-        });
-        return map;
+        return delegate.getGauges().entrySet().stream()
+                .map(entry -> Map.entry(registeredId(entry.getKey(), entry.getValue()), wrapGauge(entry.getValue())))
+                .filter(entry -> filter.matches(entry.getKey(), entry.getValue()))
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue,
+                        (existing, replacement) -> replacement, TreeMap::new));
     }
 
     @Override

@@ -1,7 +1,6 @@
 package com.guicedee.metrics.implementations;
 
 import org.eclipse.microprofile.metrics.annotation.Counted;
-import com.guicedee.metrics.implementations.mp.MPCounter;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;
 

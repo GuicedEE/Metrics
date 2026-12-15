@@ -29,8 +29,10 @@ import java.util.function.Supplier;
  */
 public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, IGuicePreDestroy<MetricsPreStartup> {
 
+    private static final String DEFAULT_VERTX_NAME = "vertx";
+
     @Getter
-    private static MetricsOptions options;
+    private static volatile MetricsOptions options;
     private static final Map<String, MetricRegistry> ownedRegistries = new LinkedHashMap<>();
     private static final Set<MetricRegistry> callerRegistries = Collections.newSetFromMap(new IdentityHashMap<>());
     private static GraphiteReporter reporter;
@@ -39,8 +41,8 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, I
     private record TrackedMetric(MetricRegistry registry, String name, Metric metric) {}
 
     public static synchronized MetricRegistry registry() {
-        String name = options == null ? "vertx" : options.registryName();
-        if (name == null || name.isEmpty()) name = "vertx";
+        String name = options == null ? DEFAULT_VERTX_NAME : options.registryName();
+        if (name == null || name.isEmpty()) name = DEFAULT_VERTX_NAME;
         var owned = ownedRegistries.get(name);
         if (owned != null) return owned;
         var created = new MetricRegistry();
@@ -110,27 +112,29 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, I
 
     @Override
     public void onDestroy() {
-        synchronized (MetricsPreStartup.class) {
-            try {
-                for (var tracked : trackedMetrics) {
-                    if (tracked.registry().getMetrics().get(tracked.name()) == tracked.metric()) {
-                        tracked.registry().remove(tracked.name());
-                    }
+        reset();
+    }
+
+    private static synchronized void reset() {
+        try {
+            for (var tracked : trackedMetrics) {
+                if (tracked.registry().getMetrics().get(tracked.name()) == tracked.metric()) {
+                    tracked.registry().remove(tracked.name());
                 }
-                trackedMetrics.clear();
-                if (reporter != null) reporter.close();
-            } finally {
-                ownedRegistries.forEach((name, registry) -> {
-                    if (SharedMetricRegistries.names().contains(name)
-                            && SharedMetricRegistries.getOrCreate(name) == registry) {
-                        SharedMetricRegistries.remove(name);
-                    }
-                });
-                reporter = null;
-                callerRegistries.clear();
-                ownedRegistries.clear();
-                options = null;
             }
+            trackedMetrics.clear();
+            if (reporter != null) reporter.close();
+        } finally {
+            ownedRegistries.forEach((name, registry) -> {
+                if (SharedMetricRegistries.names().contains(name)
+                        && SharedMetricRegistries.getOrCreate(name) == registry) {
+                    SharedMetricRegistries.remove(name);
+                }
+            });
+            reporter = null;
+            callerRegistries.clear();
+            ownedRegistries.clear();
+            options = null;
         }
     }
 
@@ -146,6 +150,11 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, I
      */
     @Override
     public List<Future<Boolean>> onStartup() {
+        configure();
+        return List.of(Future.succeededFuture(true));
+    }
+
+    private static synchronized void configure() {
         var process = Discovery.processConfigurationModule();
         MetricsOptions annotation = process.isPresent()
                 ? Discovery.processAnnotation(MetricsOptions.class, process.orElseThrow())
@@ -169,7 +178,7 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, I
             @Override
             public String registryName() {
                 return com.guicedee.client.Environment.getSystemPropertyOrEnvironment(
-                        "METRICS_REGISTRY_NAME", (annotation == null ? "vertx" : annotation.registryName()));
+                        "METRICS_REGISTRY_NAME", (annotation == null ? DEFAULT_VERTX_NAME : annotation.registryName()));
             }
 
             @Override
@@ -181,13 +190,13 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, I
             @Override
             public String jmxDomain() {
                 return com.guicedee.client.Environment.getSystemPropertyOrEnvironment(
-                        "METRICS_JMX_DOMAIN", (annotation == null ? "vertx" : annotation.jmxDomain()));
+                        "METRICS_JMX_DOMAIN", (annotation == null ? DEFAULT_VERTX_NAME : annotation.jmxDomain()));
             }
 
             @Override
             public String baseName() {
                 return com.guicedee.client.Environment.getSystemPropertyOrEnvironment(
-                        "METRICS_BASE_NAME", (annotation == null ? "vertx" : annotation.baseName()));
+                        "METRICS_BASE_NAME", (annotation == null ? DEFAULT_VERTX_NAME : annotation.baseName()));
             }
 
             @Override
@@ -278,7 +287,6 @@ public class MetricsPreStartup implements IGuicePreStartup<MetricsPreStartup>, I
                 };
             }
         };
-        return List.of(Future.succeededFuture(true));
     }
 
     /**

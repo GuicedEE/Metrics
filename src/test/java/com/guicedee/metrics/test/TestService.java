@@ -22,6 +22,11 @@ public class TestService {
         return 0;
     }
 
+    @MetricMethod(tags = "route=read=details")
+    public String taggedMetricMethod(String first, String second) {
+        return second;
+    }
+
     @Counted
     public void countedMethod() {}
 

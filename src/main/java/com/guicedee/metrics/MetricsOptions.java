@@ -23,7 +23,7 @@ public @interface MetricsOptions {
      *
      * @return the registry name
      */
-    String registryName() default "vertx";
+    String registryName() default MetricsOptionsDefaults.VERTX_NAME;
 
     /**
      * Whether JMX is enabled.
@@ -37,14 +37,14 @@ public @interface MetricsOptions {
      *
      * @return the JMX domain
      */
-    String jmxDomain() default "vertx";
+    String jmxDomain() default MetricsOptionsDefaults.VERTX_NAME;
 
     /**
      * The base name for metrics.
      *
      * @return the base metric name
      */
-    String baseName() default "vertx";
+    String baseName() default MetricsOptionsDefaults.VERTX_NAME;
 
     /**
      * Monitored event bus handlers.

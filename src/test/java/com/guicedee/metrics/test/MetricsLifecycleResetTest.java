@@ -4,6 +4,7 @@ import com.codahale.metrics.MetricRegistry;
 import com.codahale.metrics.SharedMetricRegistries;
 import com.google.inject.Injector;
 import com.guicedee.client.IGuiceContext;
+import com.guicedee.metrics.implementations.MetricsPreStartup;
 import com.guicedee.metrics.implementations.mp.MPMetricRegistryProvider;
 import org.eclipse.microprofile.metrics.MetricID;
 import org.junit.jupiter.api.AfterEach;
@@ -77,6 +78,15 @@ class MetricsLifecycleResetTest {
         var injector = context.inject();
         context.getLoadingFinished().toCompletionStage().toCompletableFuture().get(10, TimeUnit.SECONDS);
         return injector;
+    }
+
+    @Test
+    void startupPublishesOptionsAndDestroyClearsThem() throws Exception {
+        String name = registryName("metrics-lifecycle-options");
+        start();
+        assertEquals(name, MetricsPreStartup.getOptions().registryName());
+        IGuiceContext.instance().destroy();
+        assertNull(MetricsPreStartup.getOptions());
     }
 
     private static long reporterThreads() {

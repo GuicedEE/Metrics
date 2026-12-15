@@ -97,6 +97,10 @@ public class MetricsAnnotationTest {
         Assertions.assertEquals(
                 2, registry.getCounters().get("explicitMetric.suffix").getCount());
 
+        Assertions.assertEquals("ignored", service.taggedMetricMethod("", "ignored"));
+        String taggedName = TestService.class.getName() + ".taggedMetricMethod;route=read=details";
+        Assertions.assertEquals(1, registry.getCounters().get(taggedName).getCount());
+
         service.customMethod();
         Assertions.assertTrue(CustomMetricInterceptor.called);
     }

@@ -1,5 +1,6 @@
 package com.guicedee.metrics.test;
 
+import com.guicedee.metrics.MetricsOptions;
 import com.guicedee.metrics.implementations.MetricsVertxConfigurator;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.eventbus.EventBusOptions;
@@ -7,6 +8,13 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MetricsOptionsCompositionTest {
+    @Test
+    void retainsVertxAnnotationDefaults() throws NoSuchMethodException {
+        for (String option : new String[]{"registryName", "jmxDomain", "baseName"}) {
+            assertEquals("vertx", MetricsOptions.class.getMethod(option).getDefaultValue(), option);
+        }
+    }
+
     @Test
     void preservesPoolsAndBothEventBusAddresses() {
         var runtime = new VertxOptions()

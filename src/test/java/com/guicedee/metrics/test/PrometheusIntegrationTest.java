@@ -5,9 +5,16 @@ import com.codahale.metrics.MetricRegistry;
 import com.guicedee.client.IGuiceContext;
 import com.guicedee.metrics.MetricsOptions;
 import com.guicedee.metrics.implementations.PrometheusMetricsHandler;
+import io.vertx.core.Vertx;
+import io.vertx.ext.web.Router;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.ServiceLoader;
 import java.util.concurrent.TimeUnit;
@@ -87,6 +94,58 @@ public class PrometheusIntegrationTest {
             Assertions.assertTrue(found, "PrometheusMetricsConfigurator not found in ServiceLoader");
         } catch (ClassNotFoundException e) {
             System.out.println("[DEBUG_LOG] VertxRouterConfigurator not on classpath, skipping ServiceLoader check");
+        }
+    }
+
+    @Test
+    void rendersEmptyRegistryAndIdleMeter() {
+        var registry = new MetricRegistry();
+        Assertions.assertEquals("", PrometheusMetricsHandler.render(registry));
+
+        registry.meter("events.processed");
+        registry.counter("").inc();
+        Assertions.assertEquals(List.of(
+                "# TYPE _ counter", "_ 1",
+                "# TYPE events_processed_count counter", "events_processed_count 0",
+                "# TYPE events_processed_m1_rate gauge", "events_processed_m1_rate 0.0",
+                "# TYPE events_processed_m5_rate gauge", "events_processed_m5_rate 0.0",
+                "# TYPE events_processed_m15_rate gauge", "events_processed_m15_rate 0.0",
+                "# TYPE events_processed_mean_rate gauge", "events_processed_mean_rate 0.0"),
+                PrometheusMetricsHandler.render(registry).lines().toList());
+    }
+
+    @Test
+    void servesRegistryMetricsWithPrometheusContentType() throws Exception {
+        IGuiceContext.registerModule(PrometheusIntegrationTest.class);
+        var context = IGuiceContext.instance();
+        var injector = context.inject();
+        context.getLoadingFinished().toCompletionStage().toCompletableFuture().get(10, TimeUnit.SECONDS);
+        var registry = injector.getInstance(MetricRegistry.class);
+        var vertx = injector.getInstance(Vertx.class);
+        var router = Router.router(vertx);
+        router.get("/metrics").handler(new PrometheusMetricsHandler());
+
+        String name = "prometheus.coverage.probe";
+        registry.counter(name).inc(4);
+        try {
+            var server = vertx.createHttpServer().requestHandler(router).listen(0, "127.0.0.1")
+                    .toCompletionStage().toCompletableFuture().get(10, TimeUnit.SECONDS);
+            try (var client = HttpClient.newHttpClient()) {
+                var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.actualPort() + "/metrics"))
+                        .timeout(Duration.ofSeconds(10))
+                        .build();
+                var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                Assertions.assertEquals(200, response.statusCode());
+                Assertions.assertEquals("text/plain; version=0.0.4; charset=utf-8",
+                        response.headers().firstValue("Content-Type").orElseThrow());
+                var lines = response.body().lines().toList();
+                Assertions.assertTrue(lines.contains("# TYPE prometheus_coverage_probe counter"));
+                Assertions.assertTrue(lines.contains("prometheus_coverage_probe 4"));
+            } finally {
+                server.close().toCompletionStage().toCompletableFuture().get(10, TimeUnit.SECONDS);
+            }
+        } finally {
+            registry.remove(name);
         }
     }
 }

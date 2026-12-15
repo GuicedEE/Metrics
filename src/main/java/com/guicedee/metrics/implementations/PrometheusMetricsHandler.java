@@ -6,7 +6,6 @@ import io.vertx.core.Handler;
 import io.vertx.ext.web.RoutingContext;
 
 import java.util.Map;
-import java.util.SortedMap;
 
 /**
  * Vert.x route handler that renders Dropwizard metrics in Prometheus text format.
@@ -19,72 +18,60 @@ public class PrometheusMetricsHandler implements Handler<RoutingContext> {
     @Override
     public void handle(RoutingContext event) {
         MetricRegistry registry = IGuiceContext.get(MetricRegistry.class);
+        event.response()
+                .putHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+                .end(render(registry));
+    }
+
+    /** Renders the registry in Prometheus text exposition format. */
+    public static String render(MetricRegistry registry) {
         StringBuilder sb = new StringBuilder();
 
         // Gauges
         for (Map.Entry<String, Gauge> entry : registry.getGauges().entrySet()) {
             String name = sanitizeName(entry.getKey());
             Object value = entry.getValue().getValue();
-            if (value instanceof Number) {
-                appendMetric(sb, name, "gauge", null, value);
+            if (value instanceof Number number) {
+                appendMetric(sb, name, "gauge", number);
             }
         }
 
         // Counters
         for (Map.Entry<String, Counter> entry : registry.getCounters().entrySet()) {
             String name = sanitizeName(entry.getKey());
-            appendMetric(sb, name, "counter", null, entry.getValue().getCount());
+            appendMetric(sb, name, "counter", entry.getValue().getCount());
         }
 
         // Histograms
         for (Map.Entry<String, Histogram> entry : registry.getHistograms().entrySet()) {
             String name = sanitizeName(entry.getKey());
             Histogram histogram = entry.getValue();
-            Snapshot snapshot = histogram.getSnapshot();
-
-            appendMetric(sb, name + "_count", "summary", null, histogram.getCount());
-            appendMetric(sb, name, "summary", "quantile=\"0.5\"", snapshot.getMedian());
-            appendMetric(sb, name, "summary", "quantile=\"0.75\"", snapshot.get75thPercentile());
-            appendMetric(sb, name, "summary", "quantile=\"0.95\"", snapshot.get95thPercentile());
-            appendMetric(sb, name, "summary", "quantile=\"0.98\"", snapshot.get98thPercentile());
-            appendMetric(sb, name, "summary", "quantile=\"0.99\"", snapshot.get99thPercentile());
-            appendMetric(sb, name, "summary", "quantile=\"0.999\"", snapshot.get999thPercentile());
+            appendSummary(sb, name, histogram.getSnapshot(), histogram.getCount());
         }
 
         // Meters
         for (Map.Entry<String, Meter> entry : registry.getMeters().entrySet()) {
             String name = sanitizeName(entry.getKey());
             Meter meter = entry.getValue();
-            appendMetric(sb, name + "_count", "counter", null, meter.getCount());
-            appendMetric(sb, name + "_m1_rate", "gauge", null, meter.getOneMinuteRate());
-            appendMetric(sb, name + "_m5_rate", "gauge", null, meter.getFiveMinuteRate());
-            appendMetric(sb, name + "_m15_rate", "gauge", null, meter.getFifteenMinuteRate());
-            appendMetric(sb, name + "_mean_rate", "gauge", null, meter.getMeanRate());
+            appendMetric(sb, name + "_count", "counter", meter.getCount());
+            appendMetric(sb, name + "_m1_rate", "gauge", meter.getOneMinuteRate());
+            appendMetric(sb, name + "_m5_rate", "gauge", meter.getFiveMinuteRate());
+            appendMetric(sb, name + "_m15_rate", "gauge", meter.getFifteenMinuteRate());
+            appendMetric(sb, name + "_mean_rate", "gauge", meter.getMeanRate());
         }
 
         // Timers
         for (Map.Entry<String, Timer> entry : registry.getTimers().entrySet()) {
             String name = sanitizeName(entry.getKey());
             Timer timer = entry.getValue();
-            Snapshot snapshot = timer.getSnapshot();
-
-            appendMetric(sb, name + "_count", "summary", null, timer.getCount());
-            appendMetric(sb, name, "summary", "quantile=\"0.5\"", snapshot.getMedian());
-            appendMetric(sb, name, "summary", "quantile=\"0.75\"", snapshot.get75thPercentile());
-            appendMetric(sb, name, "summary", "quantile=\"0.95\"", snapshot.get95thPercentile());
-            appendMetric(sb, name, "summary", "quantile=\"0.98\"", snapshot.get98thPercentile());
-            appendMetric(sb, name, "summary", "quantile=\"0.99\"", snapshot.get99thPercentile());
-            appendMetric(sb, name, "summary", "quantile=\"0.999\"", snapshot.get999thPercentile());
-
-            appendMetric(sb, name + "_m1_rate", "gauge", null, timer.getOneMinuteRate());
-            appendMetric(sb, name + "_m5_rate", "gauge", null, timer.getFiveMinuteRate());
-            appendMetric(sb, name + "_m15_rate", "gauge", null, timer.getFifteenMinuteRate());
-            appendMetric(sb, name + "_mean_rate", "gauge", null, timer.getMeanRate());
+            appendSummary(sb, name, timer.getSnapshot(), timer.getCount());
+            appendMetric(sb, name + "_m1_rate", "gauge", timer.getOneMinuteRate());
+            appendMetric(sb, name + "_m5_rate", "gauge", timer.getFiveMinuteRate());
+            appendMetric(sb, name + "_m15_rate", "gauge", timer.getFifteenMinuteRate());
+            appendMetric(sb, name + "_mean_rate", "gauge", timer.getMeanRate());
         }
 
-        event.response()
-                .putHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-                .end(sb.toString());
+        return sb.toString();
     }
 
     /**
@@ -93,25 +80,47 @@ public class PrometheusMetricsHandler implements Handler<RoutingContext> {
      * @param name the original metric name
      * @return the sanitized name
      */
-    private String sanitizeName(String name) {
-        return name.replaceAll("[^a-zA-Z0-9_]", "_");
+    private static String sanitizeName(String name) {
+        String sanitized = name.replaceAll("[^a-zA-Z0-9_]", "_");
+        if (sanitized.isEmpty() || Character.isDigit(sanitized.charAt(0))) {
+            return "_" + sanitized;
+        }
+        return sanitized;
     }
 
-    /**
-     * Appends a single metric line in Prometheus exposition format.
-     *
-     * @param sb     the string builder to append to
-     * @param name   the metric name
-     * @param type   the Prometheus metric type
-     * @param labels optional label string, or {@code null}
-     * @param value  the metric value
-     */
-    private void appendMetric(StringBuilder sb, String name, String type, String labels, Object value) {
-        sb.append("# TYPE ").append(name).append(" ").append(type).append("\n");
-        sb.append(name);
-        if (labels != null && !labels.isEmpty()) {
-            sb.append("{").append(labels).append("}");
+    private static void appendSummary(StringBuilder sb, String name, Snapshot snapshot, long count) {
+        appendType(sb, name, "summary");
+        appendQuantile(sb, name, "0.5", snapshot.getMedian());
+        appendQuantile(sb, name, "0.75", snapshot.get75thPercentile());
+        appendQuantile(sb, name, "0.95", snapshot.get95thPercentile());
+        appendQuantile(sb, name, "0.98", snapshot.get98thPercentile());
+        appendQuantile(sb, name, "0.99", snapshot.get99thPercentile());
+        appendQuantile(sb, name, "0.999", snapshot.get999thPercentile());
+        appendSample(sb, name + "_count", count);
+    }
+
+    private static void appendQuantile(StringBuilder sb, String name, String quantile, double value) {
+        appendSample(sb, name + "{quantile=\"" + quantile + "\"}", value);
+    }
+
+    private static void appendMetric(StringBuilder sb, String name, String type, Number value) {
+        appendType(sb, name, type);
+        appendSample(sb, name, value);
+    }
+
+    private static void appendType(StringBuilder sb, String name, String type) {
+        sb.append("# TYPE ").append(name).append(' ').append(type).append('\n');
+    }
+
+    private static void appendSample(StringBuilder sb, String name, Number value) {
+        sb.append(name).append(' ');
+        if (value instanceof Double || value instanceof Float) {
+            double floatingPoint = value.doubleValue();
+            if (Double.isInfinite(floatingPoint)) {
+                sb.append(floatingPoint > 0 ? "+Inf" : "-Inf").append('\n');
+                return;
+            }
         }
-        sb.append(" ").append(value).append("\n");
+        sb.append(value).append('\n');
     }
 }

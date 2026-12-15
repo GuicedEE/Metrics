@@ -1,15 +1,64 @@
 package com.guicedee.metrics.test;
 
+import com.codahale.metrics.Gauge;
 import com.codahale.metrics.MetricRegistry;
 import com.guicedee.client.IGuiceContext;
 import com.guicedee.metrics.MetricsOptions;
+import com.guicedee.metrics.implementations.PrometheusMetricsHandler;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.ServiceLoader;
+import java.util.concurrent.TimeUnit;
 
 @MetricsOptions(prometheus = @MetricsOptions.PrometheusOptions(enabled = true, endpoint = "/metrics", port = 9090))
 public class PrometheusIntegrationTest {
+
+    @Test
+    void rendersOneTypeDeclarationPerSummaryFamily() {
+        var registry = new MetricRegistry();
+        registry.histogram("response.size").update(7);
+        registry.timer("request.latency").update(1, TimeUnit.MILLISECONDS);
+
+        var lines = PrometheusMetricsHandler.render(registry).lines().toList();
+        assertSummary(lines, "response_size", "7.0");
+        assertSummary(lines, "request_latency", "1000000.0");
+        Assertions.assertTrue(lines.contains("# TYPE request_latency_m1_rate gauge"));
+    }
+
+    private static void assertSummary(List<String> lines, String name, String value) {
+        String type = "# TYPE " + name + " summary";
+        Assertions.assertEquals(1L, lines.stream().filter(type::equals).count());
+        var expected = List.of(
+                type,
+                name + "{quantile=\"0.5\"} " + value,
+                name + "{quantile=\"0.75\"} " + value,
+                name + "{quantile=\"0.95\"} " + value,
+                name + "{quantile=\"0.98\"} " + value,
+                name + "{quantile=\"0.99\"} " + value,
+                name + "{quantile=\"0.999\"} " + value,
+                name + "_count 1");
+        int start = lines.indexOf(type);
+        Assertions.assertEquals(expected, lines.subList(start, start + expected.size()));
+        Assertions.assertFalse(lines.stream().anyMatch(line -> line.startsWith("# TYPE " + name + "_count ")));
+    }
+
+    @Test
+    void rendersValidNamesAndSpecialGaugeValues() {
+        var registry = new MetricRegistry();
+        registry.register("2xx.ratio", (Gauge<Double>) () -> Double.POSITIVE_INFINITY);
+        registry.register("queue.minimum", (Gauge<Float>) () -> Float.NEGATIVE_INFINITY);
+        registry.register("queue.average", (Gauge<Double>) () -> Double.NaN);
+        registry.counter("requests").inc(Long.MAX_VALUE);
+
+        Assertions.assertEquals(List.of(
+                "# TYPE _2xx_ratio gauge", "_2xx_ratio +Inf",
+                "# TYPE queue_average gauge", "queue_average NaN",
+                "# TYPE queue_minimum gauge", "queue_minimum -Inf",
+                "# TYPE requests counter", "requests 9223372036854775807"),
+                PrometheusMetricsHandler.render(registry).lines().toList());
+    }
 
     @Test
     public void testPrometheusConfiguration() {

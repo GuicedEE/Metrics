@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import com.guicedee.client.services.lifecycle.IGuiceModule;
 import com.guicedee.metrics.Metrics;
 import com.guicedee.metrics.test.MetricsTestModule;

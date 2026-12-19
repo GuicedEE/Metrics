@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package com.guicedee.metrics.implementations.mp;
 
 import com.guicedee.metrics.implementations.MetricsPreStartup;

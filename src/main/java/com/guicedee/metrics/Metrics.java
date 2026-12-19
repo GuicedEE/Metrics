@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 package com.guicedee.metrics;
 
 import org.aopalliance.intercept.MethodInterceptor;

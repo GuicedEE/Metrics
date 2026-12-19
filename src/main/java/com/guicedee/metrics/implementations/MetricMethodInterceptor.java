@@ -39,7 +39,7 @@ public class MetricMethodInterceptor implements MethodInterceptor {
             return invocation.proceed();
         }
 
-        var counter = registry.counter(name, metricTags(annotation.tags()));
+        var counter = registry.counter(name, metricTags(method, annotation.tags()));
         counter.inc();
 
         Object result = invocation.proceed();
@@ -61,8 +61,13 @@ public class MetricMethodInterceptor implements MethodInterceptor {
         return result;
     }
 
-    private static String metricName(Method method, MetricMethod annotation, Object[] arguments) {
-        String name = Environment.resolveAnnotationValue(annotation.name());
+    private static String key(Method method, String suffix) {
+        return "METRICS_METHOD_" + (method.getDeclaringClass().getName() + "_" + method.getName())
+                .replaceAll("[^A-Za-z0-9]", "_").toUpperCase(java.util.Locale.ROOT) + "_" + suffix;
+    }
+
+    public static String metricName(Method method, MetricMethod annotation, Object[] arguments) {
+        String name = Environment.getSystemPropertyOrEnvironment(key(method, "NAME"), annotation.name());
         for (Object argument : arguments) {
             if (argument instanceof String suffix) {
                 if (!suffix.isEmpty()) {
@@ -74,10 +79,12 @@ public class MetricMethodInterceptor implements MethodInterceptor {
         return name.isEmpty() ? method.getDeclaringClass().getName() + "." + method.getName() : name;
     }
 
-    private static Tag[] metricTags(String[] configuredTags) {
+    public static Tag[] metricTags(Method method, String[] configuredTags) {
+        String override = Environment.getSystemPropertyOrEnvironment(key(method, "TAGS"));
+        if (override != null) configuredTags = override.isBlank() ? new String[0] : override.split(",");
         Tag[] tags = new Tag[configuredTags.length];
         for (int i = 0; i < configuredTags.length; i++) {
-            String tag = Environment.resolveAnnotationValue(configuredTags[i]);
+            String tag = override == null ? Environment.resolveAnnotationValue(configuredTags[i]) : configuredTags[i].trim();
             int separator = tag.indexOf('=');
             tags[i] = separator > 0
                     ? new Tag(tag.substring(0, separator), tag.substring(separator + 1))

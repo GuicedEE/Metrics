@@ -33,7 +33,7 @@ jobs:
           ./mvnw -v
           ./mvnw -B -ntp -pl harness -am install
           ./mvnw -B -ntp -s "$PWD/.mvn/settings.xml" -f ../pom.xml -DskipTests install
-          sha256sum ../target/metrics-2.8.0-SNAPSHOT.jar
+          sha256sum ../target/metrics-2.8.0.jar
       - name: Run standalone MicroProfile Metrics API 5.1.2
         working-directory: tck
         run: |
@@ -53,7 +53,7 @@ jobs:
           row = next(x for x in json.loads(pathlib.Path('reports/inventory.json').read_text()) if x['id']=='metrics-api')
           (root/'selection.json').write_text(json.dumps(row,indent=2))
           jars = [pathlib.Path(p) for p in (root/'classpath.txt').read_text().strip().split(':')]
-          for jar, expected in [('microprofile-metrics-api-tck-5.1.2.jar',row['sha256']),('metrics-2.8.0-SNAPSHOT.jar',hashlib.sha256(pathlib.Path('../target/metrics-2.8.0-SNAPSHOT.jar').read_bytes()).hexdigest())]:
+          for jar, expected in [('microprofile-metrics-api-tck-5.1.2.jar',row['sha256']),('metrics-2.8.0.jar',hashlib.sha256(pathlib.Path('../target/metrics-2.8.0.jar').read_bytes()).hexdigest())]:
               [resolved] = [p for p in jars if p.name==jar]
               print(jar,expected)
               if hashlib.sha256(resolved.read_bytes()).hexdigest()!=expected:
